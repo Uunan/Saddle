@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { createAdapterForHost } from '../../src/adapters';
 import { createChatGPTAdapter } from '../../src/adapters/chatgpt';
 import {
   extractAssistantContent,
@@ -80,5 +81,51 @@ describe('adapter dom-utils and ChatGPT adapter', () => {
     expect(report.entries.find((e) => e.key === 'composer')?.found).toBe(true);
     expect(report.entries.find((e) => e.key === 'sendButton')?.found).toBe(true);
     expect(report.blocker).toBe('rate_limit');
+  });
+
+  it('detects Gemini, Claude, and AI Studio DOM elements', () => {
+    // Gemini
+    document.body.textContent = '';
+    const rt = document.createElement('rich-textarea');
+    const gEdit = document.createElement('div');
+    gEdit.setAttribute('contenteditable', 'true');
+    rt.appendChild(gEdit);
+    const gSend = document.createElement('button');
+    gSend.setAttribute('aria-label', 'Send message');
+    const gResp = document.createElement('model-response');
+    gResp.textContent = 'gemini ok';
+    document.body.append(rt, gSend, gResp);
+    const gemini = createAdapterForHost('gemini');
+    expect(gemini.isReady()).toBe(true);
+    expect(gemini.getLastAssistantMessage()?.text).toBe('gemini ok');
+
+    // Claude
+    document.body.textContent = '';
+    const cEdit = document.createElement('div');
+    cEdit.className = 'ProseMirror';
+    cEdit.setAttribute('contenteditable', 'true');
+    const cSend = document.createElement('button');
+    cSend.setAttribute('aria-label', 'Send message');
+    const cResp = document.createElement('div');
+    cResp.setAttribute('data-testid', 'assistant-message');
+    cResp.textContent = 'claude ok';
+    document.body.append(cEdit, cSend, cResp);
+    const claude = createAdapterForHost('claude');
+    expect(claude.isReady()).toBe(true);
+    expect(claude.getLastAssistantMessage()?.text).toBe('claude ok');
+
+    // AI Studio
+    document.body.textContent = '';
+    const aInput = document.createElement('textarea');
+    aInput.setAttribute('aria-label', 'Type something');
+    const aRun = document.createElement('button');
+    aRun.setAttribute('aria-label', 'Run');
+    const aTurn = document.createElement('ms-chat-turn');
+    aTurn.setAttribute('data-turn-role', 'Model');
+    aTurn.textContent = 'aistudio ok';
+    document.body.append(aInput, aRun, aTurn);
+    const aistudio = createAdapterForHost('aistudio');
+    expect(aistudio.isReady()).toBe(true);
+    expect(aistudio.getLastAssistantMessage()?.text).toBe('aistudio ok');
   });
 });

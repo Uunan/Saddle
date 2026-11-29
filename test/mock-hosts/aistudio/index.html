@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Mock AI Studio</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #14161a; color: #e8eaed; }
+      main { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+      ms-chat-session { display: flex; flex-direction: column; gap: 10px; min-height: 200px; }
+      ms-chat-turn { display: block; padding: 10px 12px; border-radius: 8px; background: #1e2128; }
+      textarea { width: 100%; min-height: 52px; padding: 8px; border-radius: 8px; border: 1px solid #3c4043; background: #1b1d22; color: #fff; }
+      .controls { display: flex; gap: 8px; align-items: center; }
+      button { padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header class="controls">
+        <a href="/aistudio/">New prompt</a>
+      </header>
+      <textarea id="system-instructions" aria-label="System Instructions" placeholder="System instructions (reserved for v2)"></textarea>
+      <div id="mock-banner-root"></div>
+      <ms-chat-session id="thread"></ms-chat-session>
+      <ms-autosize-textarea>
+        <textarea aria-label="Type something" placeholder="Start typing a prompt"></textarea>
+      </ms-autosize-textarea>
+      <div class="controls">
+        <run-button>
+          <button type="button" aria-label="Run" disabled>Run</button>
+        </run-button>
+        <button type="button" aria-label="Stop" style="display: none">Stop</button>
+      </div>
+    </main>
+    <script src="/mock-engine.js"></script>
+    <script>
+      window.SaddleMockHost.init({
+        composerSelector: 'textarea[aria-label="Type something"]',
+        sendSelector: 'button[aria-label="Run"]',
+        stopSelector: 'button[aria-label="Stop"]',
+        newChatSelector: 'a[href="/aistudio/"]',
+        threadSelector: '#thread',
+        createUserMessage(text) {
+          const el = document.createElement('ms-chat-turn');
+          el.setAttribute('data-turn-role', 'User');
+          el.textContent = text;
+          return el;
+        },
+        createAssistantMessage() {
+          const container = document.createElement('ms-chat-turn');
+          container.setAttribute('data-turn-role', 'Model');
+          const proseEl = document.createElement('p');
+          const pre = document.createElement('pre');
+          const codeEl = document.createElement('code');
+          pre.appendChild(codeEl);
+          container.append(proseEl, pre);
+          return { container, proseEl, codeEl };
+        },
+      });
+    </script>
+  </body>
+</html>

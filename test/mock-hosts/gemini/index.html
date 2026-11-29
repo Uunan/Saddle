@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Mock Gemini</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #131314; color: #e3e3e3; }
+      main { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+      infinite-scroller { display: flex; flex-direction: column; gap: 10px; min-height: 200px; }
+      model-response { display: block; padding: 10px 12px; border-radius: 10px; background: #1e1f20; }
+      rich-textarea { display: block; }
+      .ql-editor { min-height: 48px; padding: 8px; border-radius: 10px; border: 1px solid #444746; background: #1e1f20; color: #fff; }
+      .controls { display: flex; gap: 8px; align-items: center; }
+      button { padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header class="controls">
+        <a href="/gemini/" data-testid="new-chat-button">New chat</a>
+      </header>
+      <div id="mock-banner-root"></div>
+      <infinite-scroller id="thread"></infinite-scroller>
+      <rich-textarea>
+        <div class="ql-editor" contenteditable="true" role="textbox" aria-label="Enter a prompt here"></div>
+      </rich-textarea>
+      <div class="controls">
+        <button type="button" class="send-button" aria-label="Send message" disabled>Send</button>
+        <button type="button" class="stop-button" aria-label="Stop response" style="display: none">Stop</button>
+      </div>
+    </main>
+    <script src="/mock-engine.js"></script>
+    <script>
+      window.SaddleMockHost.init({
+        composerSelector: 'rich-textarea [contenteditable="true"]',
+        sendSelector: 'button[aria-label="Send message"]',
+        stopSelector: 'button[aria-label="Stop response"]',
+        newChatSelector: '[data-testid="new-chat-button"]',
+        threadSelector: '#thread',
+        createUserMessage(text) {
+          const el = document.createElement('div');
+          el.textContent = text;
+          return el;
+        },
+        createAssistantMessage() {
+          const container = document.createElement('model-response');
+          const proseEl = document.createElement('p');
+          const pre = document.createElement('pre');
+          const codeEl = document.createElement('code');
+          pre.appendChild(codeEl);
+          container.append(proseEl, pre);
+          return { container, proseEl, codeEl };
+        },
+      });
+    </script>
+  </body>
+</html>

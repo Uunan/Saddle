@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Mock Claude</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #1f1e1c; color: #f4f2ee; }
+      main { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+      #thread { display: flex; flex-direction: column; gap: 10px; min-height: 200px; }
+      .font-claude-response { padding: 10px 12px; border-radius: 10px; background: #2b2a27; }
+      .ProseMirror { min-height: 48px; padding: 8px; border-radius: 10px; border: 1px solid #4d4b46; background: #282724; color: #fff; }
+      .controls { display: flex; gap: 8px; align-items: center; }
+      button { padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header class="controls">
+        <a href="/claude/" data-testid="new-chat">New chat</a>
+      </header>
+      <div id="mock-banner-root"></div>
+      <div id="thread" role="region"></div>
+      <div class="ProseMirror" contenteditable="true" data-testid="chat-input" role="textbox" aria-label="Write your prompt"></div>
+      <div class="controls">
+        <button type="button" aria-label="Send message" disabled>Send</button>
+        <button type="button" aria-label="Stop response" style="display: none">Stop</button>
+      </div>
+    </main>
+    <script src="/mock-engine.js"></script>
+    <script>
+      window.SaddleMockHost.init({
+        composerSelector: 'div.ProseMirror[contenteditable="true"]',
+        sendSelector: 'button[aria-label="Send message"]',
+        stopSelector: 'button[aria-label="Stop response"]',
+        newChatSelector: '[data-testid="new-chat"]',
+        threadSelector: '#thread',
+        createUserMessage(text) {
+          const el = document.createElement('div');
+          el.textContent = text;
+          return el;
+        },
+        createAssistantMessage() {
+          const container = document.createElement('div');
+          container.className = 'font-claude-response';
+          container.setAttribute('data-testid', 'assistant-message');
+          const proseEl = document.createElement('p');
+          const pre = document.createElement('pre');
+          const codeEl = document.createElement('code');
+          pre.appendChild(codeEl);
+          container.append(proseEl, pre);
+          return { container, proseEl, codeEl };
+        },
+      });
+    </script>
+  </body>
+</html>
