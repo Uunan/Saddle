@@ -17,8 +17,9 @@ export const GEMINI_SELECTORS: SelectorMap = {
   ],
   stopButton: [
     'button[aria-label*="Stop response" i]',
-    'button[aria-label*="Stop" i]',
-    'button[aria-label*="Durdur" i]', // UNVERIFIED: localized Turkish aria-label
+    'button[aria-label*="Stop generating" i]',
+    'button[aria-label="Stop" i]',
+    'button[aria-label*="durdur" i]', // UNVERIFIED: localized Turkish aria-label
     'button.stop-button', // UNVERIFIED: Gemini stop button class
   ],
   newChatButton: [

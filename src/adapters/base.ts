@@ -168,14 +168,17 @@ export class BaseAdapter implements HostAdapter {
       }
       signal.addEventListener('abort', onAbort, { once: true });
 
-      const container =
-        queryWithFallbacks(this.selectors.messageContainer).element ?? document.body;
-      if (container) {
+      let observedTarget: Element | null = null;
+      const attachObserver = (target: Element | null): void => {
+        if (!target || target === observedTarget) return;
+        observer?.disconnect();
         observer = new MutationObserver(() => {
           lastMutationAt = Date.now();
         });
-        observer.observe(container, { childList: true, subtree: true, characterData: true });
-      }
+        observer.observe(target, { childList: true, subtree: true, characterData: true });
+        observedTarget = target;
+        lastMutationAt = Date.now();
+      };
 
       const checkState = (): void => {
         if (settled) return;
@@ -193,6 +196,11 @@ export class BaseAdapter implements HostAdapter {
 
         const generating = this.isGenerating();
         const messages = this.getAssistantMessages();
+        const lastEl = messages[messages.length - 1] ?? null;
+        if (lastEl && lastEl !== observedTarget) {
+          attachObserver(lastEl);
+        }
+
         const currentLastText = this.getLastAssistantMessage()?.text ?? '';
 
         if (generating || messages.length > baselineCount || currentLastText !== baselineLastText) {

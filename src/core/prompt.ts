@@ -47,7 +47,14 @@ export function buildSystemHarnessPrompt(nonce: string): string {
     '- Always write COMPLETE files; never use `...rest unchanged` or placeholders.',
     '- Use `edit` for small changes and `write` for new or fully rewritten files.',
     '- `read` a file before editing it if you have not seen its current content in this chat.',
-    '- Keep `say` concise. To ask the user a clarifying question, emit `say` + `end` with no other actions.',
+    '- Keep `say` concise. For greetings, questions, or plain answers, ONLY emit `@@' +
+      nonce +
+      ' say` followed by your text, then `@@' +
+      nonce +
+      ' end`.',
+    '- NEVER write function calls, JSON, or JS expressions like `text(...)` or `nonce: ...` inside the block; ONLY lines starting at column 0 with `@@' +
+      nonce +
+      ' <verb>` are valid directives.',
     '- After action/read results arrive, continue with the next actions or finish with `done` + `end`.',
     '- Always end the block with `@@' + nonce + ' end`.',
     '- Quality bar: produce working code, sensible file structure, a README when useful, and zero placeholder text.',

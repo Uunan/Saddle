@@ -16,7 +16,7 @@ export const CLAUDE_SELECTORS: SelectorMap = {
   stopButton: [
     'button[aria-label*="Stop response" i]',
     'button[data-testid="stop-button"]', // UNVERIFIED: assumed stop button testid
-    'button[aria-label*="Stop" i]',
+    'button[aria-label="Stop" i]',
   ],
   newChatButton: [
     'a[href="/new"]', // UNVERIFIED: Claude new chat link

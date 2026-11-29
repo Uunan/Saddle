@@ -17,8 +17,10 @@ export const CHATGPT_SELECTORS: SelectorMap = {
   ],
   stopButton: [
     'button[data-testid="stop-button"]',
-    'button[aria-label*="Stop" i]',
-    'button[aria-label*="Durdur" i]', // UNVERIFIED: localized Turkish aria-label
+    'button[aria-label*="Stop streaming" i]',
+    'button[aria-label*="Stop generating" i]',
+    'button[aria-label="Stop" i]',
+    'button[aria-label*="durdur" i]', // UNVERIFIED: localized Turkish aria-label
   ],
   newChatButton: [
     'a[data-testid="create-new-chat-button"]', // UNVERIFIED: ChatGPT sidebar new chat button testid
@@ -29,9 +31,9 @@ export const CHATGPT_SELECTORS: SelectorMap = {
   assistantMessage: [
     '[data-message-author-role="assistant"]',
     'article[data-testid^="conversation-turn-"]:has([data-message-author-role="assistant"])', // UNVERIFIED: turn wrapper structure
+    'article[data-testid^="conversation-turn-"]:has(.markdown)', // UNVERIFIED: markdown turn fallback
   ],
   messageContainer: [
-    'main [role="presentation"]', // UNVERIFIED: thread scroll container
     'main',
   ],
   attachmentChip: [
