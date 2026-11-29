@@ -84,6 +84,10 @@ export interface Messages {
   permissionNeededHint: string;
   protocolExhaustedHint: string;
   changedBadge: string;
+  previewTab: string;
+  noIndexHtml: string;
+  noHistoryYet: string;
+  historyRestore: string;
 }
 
 const tr: Messages = {
@@ -170,6 +174,10 @@ const tr: Messages = {
   permissionNeededHint: 'Tarayıcı yeniden başlatıldığı için klasör izni yenilenmelidir.',
   protocolExhaustedHint: 'Model art arda 2 kez protokole uymadı. İsteğinizi netleştirip tekrar deneyin.',
   changedBadge: 'D',
+  previewTab: 'Önizleme',
+  noIndexHtml: 'Önizlemek için kök dizinde index.html bulunamadı.',
+  noHistoryYet: 'Henüz geri alınabilecek bir değişiklik yok.',
+  historyRestore: 'Bu adımı geri al',
 };
 
 const en: Messages = {
@@ -256,6 +264,10 @@ const en: Messages = {
   permissionNeededHint: 'Folder permission lapsed after browser restart; renew permission to continue.',
   protocolExhaustedHint: 'Model failed the protocol twice in a row. Clarify your prompt and try again.',
   changedBadge: 'M',
+  previewTab: 'Preview',
+  noIndexHtml: 'No index.html found at project root to preview.',
+  noHistoryYet: 'No recorded changes to undo yet.',
+  historyRestore: 'Revert this batch',
 };
 
 const BUNDLES: Record<Language, Messages> = { tr, en };

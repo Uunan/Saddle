@@ -90,8 +90,12 @@ export function App({ host, adapter, initialPrefs, onClose }: AppProps) {
   const [selectedFileContent, setSelectedFileContent] = useState<string>('');
   const [selectedDiffCard, setSelectedDiffCard] = useState<SessionActionCard | null>(null);
 
-  const [rightPanelOpen, setRightPanelOpen] = useState<boolean>(true);
-  const [rightTab, setRightTab] = useState<'files' | 'viewer' | 'diff'>('files');
+  const [rightPanelOpen, setRightPanelOpen] = useState<boolean>(
+    typeof window !== 'undefined' ? window.innerWidth > 960 : true,
+  );
+  const [rightTab, setRightTab] = useState<'files' | 'viewer' | 'diff' | 'preview'>('files');
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [settingsTab, setSettingsTab] = useState<'general' | 'diagnostics'>('general');
 
@@ -188,6 +192,12 @@ export function App({ host, adapter, initialPrefs, onClose }: AppProps) {
         await activateHandleForProject(loaded.activeProjectId);
       }
     })();
+
+    const onResize = (): void => {
+      setRightPanelOpen(window.innerWidth > 960);
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
   }, []);
 
   const handlePickNewProject = async (): Promise<void> => {
@@ -451,14 +461,19 @@ export function App({ host, adapter, initialPrefs, onClose }: AppProps) {
     void adapter.stop();
   };
 
-  const handleUndo = async (): Promise<void> => {
-    if (!fs || !activeSession || activeSession.undoStack.length === 0 || isRunning) return;
-    const latest = activeSession.undoStack[activeSession.undoStack.length - 1]!;
-    await undoHistoryBatch(fs, latest);
-    const nextSessions = storeRef.current.sessions.map((s) =>
-      s.id === activeSession.id ? { ...s, undoStack: s.undoStack.slice(0, -1) } : s,
-    );
-    await persistStore({ ...storeRef.current, sessions: nextSessions });
+  const handleUndoBatch = async (batchIndex: number): Promise<void> => {
+    if (!fs || !activeSession || isRunning) return;
+    const batch = activeSession.undoStack[batchIndex];
+    if (!batch) return;
+    await undoHistoryBatch(fs, batch);
+    await updateStore((cur) => ({
+      ...cur,
+      sessions: cur.sessions.map((s) =>
+        s.id === activeSession.id
+          ? { ...s, undoStack: s.undoStack.filter((_, i) => i !== batchIndex) }
+          : s,
+      ),
+    }));
     await refreshTree(fs);
     if (selectedFilePath) {
       try {
@@ -469,6 +484,34 @@ export function App({ host, adapter, initialPrefs, onClose }: AppProps) {
       }
     }
   };
+
+  const handleUndo = async (): Promise<void> => {
+    if (!activeSession || activeSession.undoStack.length === 0) return;
+    await handleUndoBatch(activeSession.undoStack.length - 1);
+  };
+
+  const refreshPreview = async (): Promise<void> => {
+    setPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    if (!fs) return;
+    try {
+      if (await fs.exists('index.html')) {
+        const html = await fs.readText('index.html');
+        const blob = new Blob([html], { type: 'text/html' });
+        setPreviewUrl(URL.createObjectURL(blob));
+      }
+    } catch {
+      // Ignore missing index.html.
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
 
   const handleInspectFile = async (filePath: string): Promise<void> => {
     if (!fs) return;
@@ -697,6 +740,14 @@ export function App({ host, adapter, initialPrefs, onClose }: AppProps) {
                 onClick={() => void handleUndo()}
               >
                 {m.undo}
+              </button>
+              <button
+                type="button"
+                class="btn"
+                disabled={!activeSession}
+                onClick={() => setHistoryOpen(true)}
+              >
+                {m.historyLabel}
               </button>
               <button
                 type="button"
@@ -989,6 +1040,18 @@ export function App({ host, adapter, initialPrefs, onClose }: AppProps) {
               >
                 {m.diffTab}
               </button>
+              <button
+                type="button"
+                role="tab"
+                class="tab-btn"
+                aria-selected={rightTab === 'preview'}
+                onClick={() => {
+                  setRightTab('preview');
+                  void refreshPreview();
+                }}
+              >
+                {m.previewTab}
+              </button>
             </div>
 
             <div class="right-body">
@@ -1044,8 +1107,79 @@ export function App({ host, adapter, initialPrefs, onClose }: AppProps) {
                 ) : (
                   <p class="step-badge">{m.noDiffSelected}</p>
                 ))}
+
+              {rightTab === 'preview' &&
+                (previewUrl ? (
+                  <iframe
+                    class="preview-frame"
+                    sandbox="allow-scripts"
+                    src={previewUrl}
+                    title={m.previewTab}
+                  />
+                ) : (
+                  <p class="step-badge">{m.noIndexHtml}</p>
+                ))}
             </div>
           </aside>
+        )}
+
+        {/* History Modal */}
+        {historyOpen && activeSession && (
+          <div class="modal-backdrop" role="presentation" onClick={() => setHistoryOpen(false)}>
+            <div
+              class="modal"
+              role="dialog"
+              aria-label={m.historyLabel}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div class="modal-header">
+                <span>{m.historyLabel}</span>
+                <button
+                  type="button"
+                  class="btn btn-icon"
+                  aria-label={m.close}
+                  onClick={() => setHistoryOpen(false)}
+                >
+                  ✕
+                </button>
+              </div>
+              <div class="modal-body">
+                {activeSession.undoStack.length === 0 ? (
+                  <p class="step-badge">{m.noHistoryYet}</p>
+                ) : (
+                  <div class="history-list">
+                    {activeSession.undoStack
+                      .map((batch, idx) => ({ batch, idx }))
+                      .reverse()
+                      .map(({ batch, idx }) => (
+                        <div key={batch.id} class="history-item">
+                          <div>
+                            <div>
+                              <strong>#{batch.turn}</strong>{' '}
+                              <span class="step-badge">{batch.timestamp}</span>
+                            </div>
+                            <div class="step-badge">
+                              {batch.entries.map((e) => `${e.kind}: ${e.path}`).join(', ')}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            class="btn"
+                            disabled={isRunning}
+                            onClick={() => {
+                              void handleUndoBatch(idx);
+                              setHistoryOpen(false);
+                            }}
+                          >
+                            {m.historyRestore}
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
         )}
 
         {/* Settings Modal */}
