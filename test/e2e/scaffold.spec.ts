@@ -4,10 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { startMockServer } from './mock-server';
 
-test('loads dist-test extension and mounts shell overlay on localhost', async () => {
+test('activation toast, overlay UI shell, event isolation, reload restore, and never-ask persistence', async () => {
   const mockRoot = path.resolve(process.cwd(), 'test/mock-hosts');
   const server = await startMockServer(mockRoot);
-  const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'saddle-e2e-'));
+  const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'saddle-e2e-m2-'));
   const extPath = path.resolve(process.cwd(), 'dist-test');
 
   const context = await chromium.launchPersistentContext(userDataDir, {
@@ -22,10 +22,55 @@ test('loads dist-test extension and mounts shell overlay on localhost', async ()
   try {
     const page = await context.newPage();
     await page.goto(`${server.url}/chatgpt/`);
-    const host = page.locator('#saddle-overlay-host');
-    await expect(host).toBeVisible();
-    const heading = host.locator('h1');
-    await expect(heading).toHaveText('Saddle');
+
+    // 1. Toast appears with Turkish prompt
+    const toastHost = page.locator('#saddle-toast-host');
+    await expect(toastHost).toBeVisible();
+    await expect(toastHost.getByText('Saddle açılsın mı?')).toBeVisible();
+
+    // 2. Clicking "Aç" opens the full-screen UI shell
+    await toastHost.getByRole('button', { name: 'Aç', exact: true }).click();
+    const overlay = page.locator('#saddle-overlay-host');
+    await expect(overlay).toBeVisible();
+    await expect(overlay.getByText('Bağlı: ChatGPT · hazır')).toBeVisible();
+
+    // 3. Event isolation: typing "/" inside Saddle composer must NOT trigger host listener
+    const composer = overlay.locator('textarea.composer-textarea');
+    await composer.click();
+    await composer.type('/help');
+    await expect(composer).toHaveValue('/help');
+    const hostCount = await page.evaluate(() => (window as unknown as { __hostShortcutCount: number }).__hostShortcutCount);
+    expect(hostCount).toBe(0);
+
+    // 4. Esc must NOT close the overlay
+    await page.keyboard.press('Escape');
+    await expect(overlay).toBeVisible();
+
+    // 5. Page reload restores overlay via sessionStorage
+    await page.reload();
+    await expect(overlay).toBeVisible();
+
+    // 6. Language switch in Settings works and explicit close button unmounts overlay
+    await overlay.getByRole('button', { name: 'Ayarlar' }).first().click();
+    await overlay.locator('#saddle-lang').selectOption('en');
+    await expect(overlay.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+    // Switch back to Turkish
+    await overlay.locator('#saddle-lang').selectOption('tr');
+    await overlay.getByRole('dialog', { name: 'Ayarlar' }).getByRole('button', { name: 'Kapat', exact: true }).click();
+
+    await overlay.locator('.topbar').getByRole('button', { name: 'Kapat', exact: true }).click();
+    await expect(overlay).toHaveCount(0);
+
+    // 7. Reload -> toast appears -> "Bu sitede bir daha sorma" persists across reload
+    await page.reload();
+    await expect(toastHost).toBeVisible();
+    await toastHost.getByRole('button', { name: 'Bu sitede bir daha sorma' }).click();
+    await expect(toastHost).toHaveCount(0);
+
+    await page.reload();
+    await page.waitForTimeout(500);
+    await expect(toastHost).toHaveCount(0);
+    await expect(overlay).toHaveCount(0);
   } finally {
     await context.close();
     await server.close();

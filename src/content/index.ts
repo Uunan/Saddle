@@ -1,76 +1,123 @@
+import { h, render } from 'preact';
+import { detectHost, type HostDescriptor } from '../adapters/host-detect';
+import {
+  getHostToastMode,
+  loadPrefs,
+  setHostToastMode,
+  type SaddlePrefs,
+} from '../store/prefs';
+import { App } from '../ui/App';
+import { getMessages } from '../ui/i18n';
 import { mountOverlayHost, type OverlayHostHandle } from './overlay-host';
+import { showActivationToast } from './toast';
 
 const SESSION_ACTIVE_KEY = 'saddle:active';
-let activeOverlay: OverlayHostHandle | null = null;
 
-function mountShellOverlay(): void {
+let activeOverlay: OverlayHostHandle | null = null;
+let dismissToast: (() => void) | null = null;
+let toastShownThisLoad = false;
+
+function getSafeSessionFlag(): boolean {
+  try {
+    return sessionStorage.getItem(SESSION_ACTIVE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setSafeSessionFlag(active: boolean): void {
+  try {
+    if (active) {
+      sessionStorage.setItem(SESSION_ACTIVE_KEY, '1');
+    } else {
+      sessionStorage.removeItem(SESSION_ACTIVE_KEY);
+    }
+  } catch {
+    // Ignore restricted sessionStorage contexts.
+  }
+}
+
+async function mountOverlay(host: HostDescriptor, prefs?: SaddlePrefs): Promise<void> {
   if (activeOverlay) return;
+  dismissToast?.();
+  dismissToast = null;
+
+  const resolvedPrefs = prefs ?? (await loadPrefs());
   const handle = mountOverlayHost();
   activeOverlay = handle;
+  setSafeSessionFlag(true);
 
-  const shell = document.createElement('div');
-  shell.setAttribute('role', 'dialog');
-  shell.setAttribute('aria-label', 'Saddle');
-  shell.style.width = '100%';
-  shell.style.height = '100%';
-  shell.style.background = '#0f1115';
-  shell.style.color = '#e6edf3';
-  shell.style.fontFamily = 'ui-sans-serif, system-ui, -apple-system, sans-serif';
-  shell.style.display = 'flex';
-  shell.style.alignItems = 'center';
-  shell.style.justifyContent = 'center';
-
-  const title = document.createElement('h1');
-  title.textContent = 'Saddle';
-  shell.appendChild(title);
-
-  handle.container.appendChild(shell);
-  try {
-    sessionStorage.setItem(SESSION_ACTIVE_KEY, '1');
-  } catch {
-    // Ignore sessionStorage restrictions.
-  }
+  render(
+    h(App, {
+      host,
+      initialPrefs: resolvedPrefs,
+      onClose: () => unmountOverlay(),
+    }),
+    handle.container,
+  );
 }
 
-function unmountShellOverlay(): void {
+function unmountOverlay(): void {
   if (!activeOverlay) return;
+  render(null, activeOverlay.container);
   activeOverlay.unmount();
   activeOverlay = null;
-  try {
-    sessionStorage.removeItem(SESSION_ACTIVE_KEY);
-  } catch {
-    // Ignore sessionStorage restrictions.
-  }
+  setSafeSessionFlag(false);
 }
 
-function toggleOverlay(): void {
+async function toggleOverlay(host: HostDescriptor): Promise<void> {
   if (activeOverlay) {
-    unmountShellOverlay();
+    unmountOverlay();
   } else {
-    mountShellOverlay();
+    await mountOverlay(host);
   }
 }
 
-chrome.runtime.onMessage.addListener((msg: unknown) => {
-  if (
-    typeof msg === 'object' &&
-    msg !== null &&
-    (msg as { type?: unknown }).type === 'SADDLE_TOGGLE_OVERLAY'
-  ) {
-    toggleOverlay();
-  }
-});
+async function bootstrap(): Promise<void> {
+  const host = detectHost(new URL(window.location.href));
+  if (!host) return;
 
-function init(): void {
-  try {
-    if (sessionStorage.getItem(SESSION_ACTIVE_KEY) === '1' || __SADDLE_TEST__) {
-      mountShellOverlay();
+  chrome.runtime.onMessage.addListener((msg: unknown) => {
+    if (
+      typeof msg === 'object' &&
+      msg !== null &&
+      (msg as { type?: unknown }).type === 'SADDLE_TOGGLE_OVERLAY'
+    ) {
+      void toggleOverlay(host);
     }
-  } catch {
-    if (__SADDLE_TEST__) {
-      mountShellOverlay();
-    }
+  });
+
+  const prefs = await loadPrefs();
+  if (getSafeSessionFlag()) {
+    await mountOverlay(host, prefs);
+    return;
   }
+
+  const mode = getHostToastMode(prefs, host.hostKey);
+  if (mode === 'always') {
+    await mountOverlay(host, prefs);
+    return;
+  }
+  if (mode === 'never' || toastShownThisLoad) {
+    return;
+  }
+
+  toastShownThisLoad = true;
+  const messages = getMessages(prefs.language);
+  dismissToast = showActivationToast(messages, {
+    onOpen: () => {
+      void mountOverlay(host, prefs);
+    },
+    onNotNow: () => {
+      // Do nothing; stays dismissed for this page load.
+    },
+    onAlwaysHost: () => {
+      void setHostToastMode(host.hostKey, 'always').then((updated) => mountOverlay(host, updated));
+    },
+    onNeverHost: () => {
+      void setHostToastMode(host.hostKey, 'never');
+    },
+  });
 }
 
-init();
+void bootstrap();

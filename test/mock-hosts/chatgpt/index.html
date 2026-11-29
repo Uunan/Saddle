@@ -7,6 +7,18 @@
   <body>
     <main id="mock-host-root">
       <h1>Mock Host Page</h1>
+      <p>Shortcut count: <span id="host-shortcut-count">0</span></p>
     </main>
+    <script>
+      window.__hostShortcutCount = 0;
+      document.addEventListener('keydown', (e) => {
+        if (e.key === '/') {
+          window.__hostShortcutCount += 1;
+          document.getElementById('host-shortcut-count').textContent = String(
+            window.__hostShortcutCount,
+          );
+        }
+      });
+    </script>
   </body>
 </html>
