@@ -65,7 +65,11 @@ export function isElementEnabled(el: Element | null): boolean {
 }
 
 export function normalizeComposerText(value: string): string {
-  return value.replace(/\r\n/g, '\n').replace(/\u00a0/g, ' ').trimEnd();
+  return value
+    .replace(/\r\n/g, '\n')
+    .replace(/\u00a0/g, ' ')
+    .replace(/\u200b/g, '')
+    .trimEnd();
 }
 
 function extractEditableNodeText(node: Node): string {
@@ -77,7 +81,13 @@ function extractEditableNodeText(node: Node): string {
   }
   const el = node as HTMLElement;
   if (el.tagName === 'BR') {
-    return '\n';
+    const parent = el.parentElement;
+    const isTrailingInBlock =
+      el.classList.contains('ProseMirror-trailingBreak') ||
+      (parent !== null &&
+        (parent.tagName === 'P' || parent.tagName === 'DIV') &&
+        el.nextSibling === null);
+    return isTrailingInBlock ? '' : '\n';
   }
   let out = '';
   for (const child of Array.from(el.childNodes)) {
@@ -115,6 +125,7 @@ function setNativeInputValue(el: HTMLTextAreaElement | HTMLInputElement, value: 
 
 function tryExecCommandInsert(el: HTMLElement, text: string): boolean {
   try {
+    el.focus();
     const selection = window.getSelection();
     if (selection) {
       const range = document.createRange();
@@ -123,6 +134,7 @@ function tryExecCommandInsert(el: HTMLElement, text: string): boolean {
       selection.addRange(range);
     }
     if (typeof document.execCommand === 'function') {
+      document.execCommand('selectAll', false);
       const ok = document.execCommand('insertText', false, text);
       el.dispatchEvent(new Event('input', { bubbles: true }));
       if (ok && normalizeComposerText(readComposerText(el)) === normalizeComposerText(text)) {
@@ -140,7 +152,14 @@ function trySyntheticPaste(el: HTMLElement, text: string): boolean {
     if (typeof DataTransfer === 'undefined' || typeof ClipboardEvent === 'undefined') {
       return false;
     }
-    el.textContent = '';
+    el.focus();
+    const selection = window.getSelection();
+    if (selection) {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
     const dt = new DataTransfer();
     dt.setData('text/plain', text);
     const pasteEvent = new ClipboardEvent('paste', {
@@ -149,10 +168,32 @@ function trySyntheticPaste(el: HTMLElement, text: string): boolean {
       clipboardData: dt,
     });
     el.dispatchEvent(pasteEvent);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
     return normalizeComposerText(readComposerText(el)) === normalizeComposerText(text);
   } catch {
     return false;
   }
+}
+
+function setContentEditableParagraphs(el: HTMLElement, text: string): void {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  el.textContent = '';
+  for (const line of lines) {
+    const p = document.createElement('p');
+    if (line.length === 0) {
+      p.appendChild(document.createElement('br'));
+    } else {
+      p.textContent = line;
+    }
+    el.appendChild(p);
+  }
+  el.dispatchEvent(
+    new InputEvent('input', {
+      bubbles: true,
+      inputType: 'insertText',
+      data: text,
+    }),
+  );
 }
 
 export async function setComposerText(
@@ -167,14 +208,7 @@ export async function setComposerText(
   } else {
     const inserted = tryExecCommandInsert(el, text) || trySyntheticPaste(el, text);
     if (!inserted) {
-      el.textContent = text;
-      el.dispatchEvent(
-        new InputEvent('input', {
-          bubbles: true,
-          inputType: 'insertText',
-          data: text,
-        }),
-      );
+      setContentEditableParagraphs(el, text);
     }
   }
 

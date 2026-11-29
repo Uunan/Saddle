@@ -4,6 +4,7 @@ import { createChatGPTAdapter } from '../../src/adapters/chatgpt';
 import {
   extractAssistantContent,
   queryWithFallbacks,
+  readComposerText,
   setComposerText,
 } from '../../src/adapters/dom-utils';
 
@@ -23,7 +24,7 @@ describe('adapter dom-utils and ChatGPT adapter', () => {
     expect(res.matchedSelector).toBe('button[aria-label*="Send" i]');
   });
 
-  it('injects text into textarea and contenteditable and verifies content', async () => {
+  it('injects text into textarea and contenteditable and handles ProseMirror paragraphs', async () => {
     const ta = document.createElement('textarea');
     document.body.appendChild(ta);
     await setComposerText(ta, 'hello saddle');
@@ -32,8 +33,22 @@ describe('adapter dom-utils and ChatGPT adapter', () => {
     const ce = document.createElement('div');
     ce.setAttribute('contenteditable', 'true');
     document.body.appendChild(ce);
-    await setComposerText(ce, 'line 1\nline 2');
-    expect(ce.textContent).toBe('line 1\nline 2');
+    await setComposerText(ce, 'line 1\n\nline 2');
+    expect(readComposerText(ce)).toBe('line 1\n\nline 2');
+
+    // Verify ProseMirror trailingBreak inside empty <p> does not double-count newlines
+    const pm = document.createElement('div');
+    pm.setAttribute('contenteditable', 'true');
+    const p1 = document.createElement('p');
+    p1.textContent = 'First';
+    const pEmpty = document.createElement('p');
+    const br = document.createElement('br');
+    br.className = 'ProseMirror-trailingBreak';
+    pEmpty.appendChild(br);
+    const p2 = document.createElement('p');
+    p2.textContent = 'Second';
+    pm.append(p1, pEmpty, p2);
+    expect(readComposerText(pm)).toBe('First\n\nSecond');
   });
 
   it('throws when host converts prompt into attachment chip', async () => {
