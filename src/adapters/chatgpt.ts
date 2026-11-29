@@ -5,14 +5,16 @@ import type { SelectorMap } from './types';
 export const CHATGPT_SELECTORS: SelectorMap = {
   composer: [
     '#prompt-textarea[contenteditable="true"]',
-    'div.ProseMirror[contenteditable="true"]', // UNVERIFIED: ChatGPT ProseMirror editor class
+    'div.ProseMirror[contenteditable="true"]',
     'textarea[data-id="root"]',
     '[role="textbox"][contenteditable="true"]',
   ],
   sendButton: [
     'button[data-testid="send-button"]',
+    'button[aria-label="Gönder"][type="submit"]',
+    'button[aria-label="Send"][type="submit"]',
     'button[aria-label*="Send" i]',
-    'button[aria-label*="Gönder" i]', // UNVERIFIED: localized Turkish aria-label
+    'button[aria-label*="Gönder" i]',
     'form button[type="submit"]',
   ],
   stopButton: [
@@ -20,18 +22,20 @@ export const CHATGPT_SELECTORS: SelectorMap = {
     'button[aria-label*="Stop streaming" i]',
     'button[aria-label*="Stop generating" i]',
     'button[aria-label="Stop" i]',
-    'button[aria-label*="durdur" i]', // UNVERIFIED: localized Turkish aria-label
+    'button[aria-label*="durdur" i]',
   ],
   newChatButton: [
-    'a[data-testid="create-new-chat-button"]', // UNVERIFIED: ChatGPT sidebar new chat button testid
+    'button[aria-label="Yeni sohbet"]',
+    'button[aria-label*="New chat" i]',
+    'a[data-testid="create-new-chat-button"]', // UNVERIFIED: older ChatGPT sidebar new chat link
     'button[data-testid="create-new-chat-button"]',
     'a[aria-label*="New chat" i]',
-    'button[aria-label*="New chat" i]',
   ],
   assistantMessage: [
     '[data-message-author-role="assistant"]',
-    'article[data-testid^="conversation-turn-"]:has([data-message-author-role="assistant"])', // UNVERIFIED: turn wrapper structure
-    'article[data-testid^="conversation-turn-"]:has(.markdown)', // UNVERIFIED: markdown turn fallback
+    'main div:has(+ .turn-action-controls:has(button[aria-label="Sesli oku"], button[aria-label="Read aloud"], button[aria-label="Paylaş"], button[aria-label="Share"]))',
+    'article[data-testid^="conversation-turn-"]:has([data-message-author-role="assistant"])', // UNVERIFIED: older turn wrapper structure
+    'article[data-testid^="conversation-turn-"]:has(.markdown)', // UNVERIFIED: older markdown turn fallback
   ],
   messageContainer: [
     'main',

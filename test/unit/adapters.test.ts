@@ -143,4 +143,42 @@ describe('adapter dom-utils and ChatGPT adapter', () => {
     expect(aistudio.isReady()).toBe(true);
     expect(aistudio.getLastAssistantMessage()?.text).toBe('aistudio ok');
   });
+
+  it('detects new ChatGPT turn-action-controls layout and block code without pre', () => {
+    document.body.textContent = '';
+    const main = document.createElement('main');
+    const turn = document.createElement('div');
+    turn.className = 'group flex flex-col';
+
+    const body = document.createElement('div');
+    const code = document.createElement('code');
+    code.className = 'whitespace-pre! block text-size-code';
+    code.textContent = '@@ae7d8a say\npong\n@@ae7d8a end';
+    body.appendChild(code);
+
+    const actions = document.createElement('div');
+    actions.className = 'turn-action-controls';
+    const readAloud = document.createElement('button');
+    readAloud.setAttribute('aria-label', 'Sesli oku');
+    actions.appendChild(readAloud);
+
+    turn.append(body, actions);
+    main.appendChild(turn);
+
+    const composer = document.createElement('div');
+    composer.className = 'ProseMirror';
+    composer.setAttribute('contenteditable', 'true');
+    const sendBtn = document.createElement('button');
+    sendBtn.type = 'submit';
+    sendBtn.setAttribute('aria-label', 'Gönder');
+    main.append(composer, sendBtn);
+    document.body.appendChild(main);
+
+    const adapter = createChatGPTAdapter();
+    const report = adapter.selfCheck();
+    expect(report.entries.find((e) => e.key === 'assistantMessage')?.found).toBe(true);
+    expect(report.entries.find((e) => e.key === 'sendButton')?.found).toBe(true);
+    const msg = adapter.getLastAssistantMessage();
+    expect(msg?.codeBlocks).toEqual(['@@ae7d8a say\npong\n@@ae7d8a end']);
+  });
 });

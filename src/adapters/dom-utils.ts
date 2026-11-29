@@ -277,7 +277,7 @@ export function extractAssistantContent(messageEl: Element): {
     const standaloneCodes = messageEl.querySelectorAll('code');
     for (const code of Array.from(standaloneCodes)) {
       const raw = code.textContent ?? '';
-      if (raw.includes('\n')) {
+      if (raw.length > 0 && (raw.includes('\n') || code.classList.contains('block'))) {
         codeBlocks.push(raw);
       }
     }
