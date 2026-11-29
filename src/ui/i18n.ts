@@ -72,6 +72,18 @@ export interface Messages {
   noFilesSelected: string;
   noDiffSelected: string;
   sampleWelcome: string;
+  approvalTitle: string;
+  blockerLogin: string;
+  blockerRateLimit: string;
+  blockerCaptcha: string;
+  blockerError: string;
+  retryBtn: string;
+  noProjectsYet: string;
+  emptyProjectTree: string;
+  bindNeededHint: string;
+  permissionNeededHint: string;
+  protocolExhaustedHint: string;
+  changedBadge: string;
 }
 
 const tr: Messages = {
@@ -146,6 +158,18 @@ const tr: Messages = {
   noFilesSelected: 'Önizlemek için bir dosya seçin.',
   noDiffSelected: 'Henüz gösterilecek bir değişiklik yok.',
   sampleWelcome: 'Başlamak için bir proje klasörü seçin ve isteğinizi yazın.',
+  approvalTitle: 'Değişiklikleri onayla',
+  blockerLogin: 'Sitede oturum açmanız gerekiyor. Saddle’ı kapatıp giriş yaptıktan sonra tekrar açın.',
+  blockerRateLimit: 'Site kullanım/hız sınırına ulaşıldı. Bir süre bekleyip tekrar deneyin.',
+  blockerCaptcha: 'Site doğrulama (CAPTCHA) istiyor. Doğrulamayı site üzerinde tamamlayın.',
+  blockerError: 'Sitede bir hata mesajı algılandı. Alttaki sohbet sayfasını kontrol edin.',
+  retryBtn: 'Tekrar dene',
+  noProjectsYet: 'Henüz proje yok.',
+  emptyProjectTree: 'Klasör boş.',
+  bindNeededHint: 'Bu proje başka bir sitede oluşturuldu. Dosyalara erişmek için klasörü bu sitede bağlayın.',
+  permissionNeededHint: 'Tarayıcı yeniden başlatıldığı için klasör izni yenilenmelidir.',
+  protocolExhaustedHint: 'Model art arda 2 kez protokole uymadı. İsteğinizi netleştirip tekrar deneyin.',
+  changedBadge: 'D',
 };
 
 const en: Messages = {
@@ -220,6 +244,18 @@ const en: Messages = {
   noFilesSelected: 'Select a file to inspect.',
   noDiffSelected: 'No diffs to display yet.',
   sampleWelcome: 'Pick a project folder and write a prompt to begin.',
+  approvalTitle: 'Approve file changes',
+  blockerLogin: 'Login required on the host site. Sign in on the underlying page and retry.',
+  blockerRateLimit: 'Host rate limit reached. Wait a moment and retry.',
+  blockerCaptcha: 'Host requires CAPTCHA verification. Complete it on the underlying page.',
+  blockerError: 'Host reported an error banner. Check the underlying chat page.',
+  retryBtn: 'Retry',
+  noProjectsYet: 'No projects yet.',
+  emptyProjectTree: 'Folder is empty.',
+  bindNeededHint: 'This project was created on another host. Bind the folder on this site.',
+  permissionNeededHint: 'Folder permission lapsed after browser restart; renew permission to continue.',
+  protocolExhaustedHint: 'Model failed the protocol twice in a row. Clarify your prompt and try again.',
+  changedBadge: 'M',
 };
 
 const BUNDLES: Record<Language, Messages> = { tr, en };

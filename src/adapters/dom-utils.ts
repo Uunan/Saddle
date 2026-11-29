@@ -68,11 +68,36 @@ export function normalizeComposerText(value: string): string {
   return value.replace(/\r\n/g, '\n').replace(/\u00a0/g, ' ').trimEnd();
 }
 
+function extractEditableNodeText(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return node.textContent ?? '';
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) {
+    return '';
+  }
+  const el = node as HTMLElement;
+  if (el.tagName === 'BR') {
+    return '\n';
+  }
+  let out = '';
+  for (const child of Array.from(el.childNodes)) {
+    out += extractEditableNodeText(child);
+  }
+  if ((el.tagName === 'DIV' || el.tagName === 'P') && el.nextSibling !== null) {
+    out += '\n';
+  }
+  return out;
+}
+
 export function readComposerText(el: HTMLElement): string {
   if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
     return el.value;
   }
-  return el.textContent ?? '';
+  let out = '';
+  for (const child of Array.from(el.childNodes)) {
+    out += extractEditableNodeText(child);
+  }
+  return out;
 }
 
 function setNativeInputValue(el: HTMLTextAreaElement | HTMLInputElement, value: string): void {
@@ -99,6 +124,7 @@ function tryExecCommandInsert(el: HTMLElement, text: string): boolean {
     }
     if (typeof document.execCommand === 'function') {
       const ok = document.execCommand('insertText', false, text);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
       if (ok && normalizeComposerText(readComposerText(el)) === normalizeComposerText(text)) {
         return true;
       }

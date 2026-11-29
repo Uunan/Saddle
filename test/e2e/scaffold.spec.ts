@@ -34,7 +34,8 @@ test('activation toast, overlay UI shell, event isolation, reload restore, and n
     await expect(overlay).toBeVisible();
     await expect(overlay.getByText('Bağlı: ChatGPT · hazır')).toBeVisible();
 
-    // 3. Event isolation: typing "/" inside Saddle composer must NOT trigger host listener
+    // 3. Pick OPFS project folder & verify event isolation: typing "/" inside Saddle composer must NOT trigger host listener
+    await overlay.getByRole('button', { name: 'Klasör seç' }).click();
     const composer = overlay.locator('textarea.composer-textarea');
     await composer.click();
     await composer.type('/help');
