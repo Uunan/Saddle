@@ -2,9 +2,13 @@ import { chromium, expect, test } from '@playwright/test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { AISTUDIO_SELECTORS } from '../../src/adapters/aistudio';
+import { CHATGPT_SELECTORS } from '../../src/adapters/chatgpt';
+import { CLAUDE_SELECTORS } from '../../src/adapters/claude';
+import { GEMINI_SELECTORS } from '../../src/adapters/gemini';
 import { startMockServer } from './mock-server';
 
-test('ChatGPT adapter diagnostics selfCheck and test ping work end-to-end', async () => {
+test('ChatGPT adapter diagnostics selfCheck, test ping, and all CSS selectors are valid in real Chromium', async () => {
   const mockRoot = path.resolve(process.cwd(), 'test/mock-hosts');
   const server = await startMockServer(mockRoot);
   const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'saddle-e2e-m3-'));
@@ -22,6 +26,26 @@ test('ChatGPT adapter diagnostics selfCheck and test ping work end-to-end', asyn
   try {
     const page = await context.newPage();
     await page.goto(`${server.url}/chatgpt/`);
+
+    // Verify every single selector across all 4 adapters parses without SyntaxError in real Chromium
+    const allSelectors = [
+      ...Object.values(CHATGPT_SELECTORS).flat(),
+      ...Object.values(GEMINI_SELECTORS).flat(),
+      ...Object.values(CLAUDE_SELECTORS).flat(),
+      ...Object.values(AISTUDIO_SELECTORS).flat(),
+    ];
+    const invalidSelectors = await page.evaluate((sels) => {
+      const bad: Array<{ selector: string; error: string }> = [];
+      for (const s of sels) {
+        try {
+          document.querySelectorAll(s);
+        } catch (err) {
+          bad.push({ selector: s, error: String(err) });
+        }
+      }
+      return bad;
+    }, allSelectors);
+    expect(invalidSelectors).toEqual([]);
 
     await page.locator('#saddle-toast-host').getByRole('button', { name: 'Aç', exact: true }).click();
     const overlay = page.locator('#saddle-overlay-host');

@@ -33,7 +33,8 @@ export const CHATGPT_SELECTORS: SelectorMap = {
   ],
   assistantMessage: [
     '[data-message-author-role="assistant"]',
-    'main div:has(+ .turn-action-controls:has(button[aria-label="Sesli oku"], button[aria-label="Read aloud"], button[aria-label="Paylaş"], button[aria-label="Share"]))',
+    'main div:has(+ .turn-action-controls button[aria-label="Sesli oku"], + .turn-action-controls button[aria-label="Read aloud"], + .turn-action-controls button[aria-label="Paylaş"], + .turn-action-controls button[aria-label="Share"])',
+    'main div:has(+ .turn-action-controls)', // UNVERIFIED: generic turn-action-controls fallback
     'article[data-testid^="conversation-turn-"]:has([data-message-author-role="assistant"])', // UNVERIFIED: older turn wrapper structure
     'article[data-testid^="conversation-turn-"]:has(.markdown)', // UNVERIFIED: older markdown turn fallback
   ],
