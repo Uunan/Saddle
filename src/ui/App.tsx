@@ -1,5 +1,7 @@
 import { useState } from 'preact/hooks';
+import { formatSelectorReportText, runDiagnosticPing } from '../adapters/base';
 import type { HostDescriptor } from '../adapters/host-detect';
+import type { DiagnosticPingReport, HostAdapter, SelectorReport } from '../adapters/types';
 import {
   getHostToastMode,
   savePrefs,
@@ -13,6 +15,7 @@ import styles from './styles.css?inline';
 
 export interface AppProps {
   host: HostDescriptor;
+  adapter: HostAdapter;
   initialPrefs: SaddlePrefs;
   onClose: () => void;
 }
@@ -33,7 +36,7 @@ const SAMPLE_FILES: StaticFile[] = [
   },
 ];
 
-export function App({ host, initialPrefs, onClose }: AppProps) {
+export function App({ host, adapter, initialPrefs, onClose }: AppProps) {
   const [prefs, setPrefs] = useState<SaddlePrefs>(initialPrefs);
   const [approvalMode, setApprovalMode] = useState<ApprovalMode>(initialPrefs.defaultApprovalMode);
   const [rightPanelOpen, setRightPanelOpen] = useState<boolean>(true);
@@ -41,11 +44,44 @@ export function App({ host, initialPrefs, onClose }: AppProps) {
   const [selectedFile, setSelectedFile] = useState<StaticFile>(SAMPLE_FILES[0]!);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [settingsTab, setSettingsTab] = useState<'general' | 'diagnostics'>('general');
+  const [diagReport, setDiagReport] = useState<SelectorReport | null>(null);
+  const [pingReport, setPingReport] = useState<DiagnosticPingReport | null>(null);
+  const [pingRunning, setPingRunning] = useState<boolean>(false);
+  const [copiedDiag, setCopiedDiag] = useState<boolean>(false);
   const [composerText, setComposerText] = useState<string>('');
   const [messages, setMessages] = useState<Array<{ id: string; role: 'user' | 'assistant'; text: string }>>([]);
 
   const isRunning = false;
   const m = getMessages(prefs.language);
+
+  const refreshDiagnostics = (): SelectorReport => {
+    const report = adapter.selfCheck();
+    setDiagReport(report);
+    return report;
+  };
+
+  const handleCopyDiag = async (): Promise<void> => {
+    const report = diagReport ?? refreshDiagnostics();
+    const text = formatSelectorReportText(report, pingReport);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedDiag(true);
+      setTimeout(() => setCopiedDiag(false), 2000);
+    } catch {
+      // Fallback: copy failed in restricted headless clipboard; keep report visible.
+    }
+  };
+
+  const handleSendPing = async (): Promise<void> => {
+    setPingRunning(true);
+    try {
+      const result = await runDiagnosticPing(adapter, Math.min(prefs.timeoutMs, 20_000));
+      setPingReport(result);
+      refreshDiagnostics();
+    } finally {
+      setPingRunning(false);
+    }
+  };
 
   const updatePrefs = async (patch: Partial<SaddlePrefs>): Promise<void> => {
     const next: SaddlePrefs = { ...prefs, ...patch };
@@ -355,7 +391,10 @@ export function App({ host, initialPrefs, onClose }: AppProps) {
                   role="tab"
                   class="tab-btn"
                   aria-selected={settingsTab === 'diagnostics'}
-                  onClick={() => setSettingsTab('diagnostics')}
+                  onClick={() => {
+                    setSettingsTab('diagnostics');
+                    refreshDiagnostics();
+                  }}
                 >
                   {m.settingsDiagnostics}
                 </button>
@@ -458,7 +497,56 @@ export function App({ host, initialPrefs, onClose }: AppProps) {
                     </div>
                   </>
                 ) : (
-                  <p class="step-badge">Diagnostics will appear in Milestone 3.</p>
+                  <>
+                    <div class="diag-actions">
+                      <button
+                        type="button"
+                        class="btn btn-primary"
+                        disabled={pingRunning}
+                        onClick={() => void handleSendPing()}
+                      >
+                        {m.sendTestPing}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn"
+                        onClick={() => void handleCopyDiag()}
+                      >
+                        {copiedDiag ? m.copiedReport : m.copyReport}
+                      </button>
+                    </div>
+                    {diagReport && (
+                      <table class="diag-table">
+                        <thead>
+                          <tr>
+                            <th>{m.diagSelector}</th>
+                            <th>{m.diagStatus}</th>
+                            <th>{m.diagCount}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {diagReport.entries.map((entry) => (
+                            <tr key={entry.key}>
+                              <td>
+                                <code>{entry.key}</code>
+                              </td>
+                              <td>
+                                <span class={entry.found ? 'pill pill-ok' : 'pill pill-err'}>
+                                  {entry.found ? m.diagFound : m.diagMissing}
+                                </span>
+                              </td>
+                              <td>{entry.count}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                    {pingReport && (
+                      <pre class="ping-report">
+                        {formatSelectorReportText(diagReport ?? adapter.selfCheck(), pingReport)}
+                      </pre>
+                    )}
+                  </>
                 )}
               </div>
             </div>

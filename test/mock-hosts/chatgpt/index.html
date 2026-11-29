@@ -2,22 +2,57 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>Mock Chat Host</title>
+    <title>Mock ChatGPT</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #212121; color: #ececec; }
+      main { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+      #thread { display: flex; flex-direction: column; gap: 10px; min-height: 200px; }
+      .msg { padding: 10px 12px; border-radius: 8px; background: #2f2f2f; }
+      #prompt-textarea { min-height: 48px; padding: 8px; border-radius: 8px; border: 1px solid #444; background: #181818; color: #fff; }
+      .controls { display: flex; gap: 8px; align-items: center; }
+      button { padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+    </style>
   </head>
   <body>
-    <main id="mock-host-root">
-      <h1>Mock Host Page</h1>
-      <p>Shortcut count: <span id="host-shortcut-count">0</span></p>
+    <main>
+      <header class="controls">
+        <a href="#new" data-testid="create-new-chat-button">New chat</a>
+        <span>Shortcut count: <span id="host-shortcut-count">0</span></span>
+      </header>
+      <div id="mock-banner-root"></div>
+      <div id="thread" role="presentation"></div>
+      <div id="prompt-textarea" class="ProseMirror" contenteditable="true" role="textbox" aria-label="Message"></div>
+      <div class="controls">
+        <button type="button" data-testid="send-button" disabled>Send</button>
+        <button type="button" data-testid="stop-button" style="display: none">Stop</button>
+      </div>
     </main>
+    <script src="/mock-engine.js"></script>
     <script>
-      window.__hostShortcutCount = 0;
-      document.addEventListener('keydown', (e) => {
-        if (e.key === '/') {
-          window.__hostShortcutCount += 1;
-          document.getElementById('host-shortcut-count').textContent = String(
-            window.__hostShortcutCount,
-          );
-        }
+      window.SaddleMockHost.init({
+        composerSelector: '#prompt-textarea',
+        sendSelector: 'button[data-testid="send-button"]',
+        stopSelector: 'button[data-testid="stop-button"]',
+        newChatSelector: '[data-testid="create-new-chat-button"]',
+        threadSelector: '#thread',
+        createUserMessage(text) {
+          const el = document.createElement('div');
+          el.className = 'msg';
+          el.setAttribute('data-message-author-role', 'user');
+          el.textContent = text;
+          return el;
+        },
+        createAssistantMessage() {
+          const container = document.createElement('div');
+          container.className = 'msg';
+          container.setAttribute('data-message-author-role', 'assistant');
+          const proseEl = document.createElement('p');
+          const pre = document.createElement('pre');
+          const codeEl = document.createElement('code');
+          pre.appendChild(codeEl);
+          container.append(proseEl, pre);
+          return { container, proseEl, codeEl };
+        },
       });
     </script>
   </body>

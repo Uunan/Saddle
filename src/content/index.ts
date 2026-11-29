@@ -1,5 +1,7 @@
 import { h, render } from 'preact';
+import { createAdapterForHost } from '../adapters';
 import { detectHost, type HostDescriptor } from '../adapters/host-detect';
+import type { HostAdapter } from '../adapters/types';
 import {
   getHostToastMode,
   loadPrefs,
@@ -37,7 +39,11 @@ function setSafeSessionFlag(active: boolean): void {
   }
 }
 
-async function mountOverlay(host: HostDescriptor, prefs?: SaddlePrefs): Promise<void> {
+async function mountOverlay(
+  host: HostDescriptor,
+  adapter: HostAdapter,
+  prefs?: SaddlePrefs,
+): Promise<void> {
   if (activeOverlay) return;
   dismissToast?.();
   dismissToast = null;
@@ -50,6 +56,7 @@ async function mountOverlay(host: HostDescriptor, prefs?: SaddlePrefs): Promise<
   render(
     h(App, {
       host,
+      adapter,
       initialPrefs: resolvedPrefs,
       onClose: () => unmountOverlay(),
     }),
@@ -65,17 +72,18 @@ function unmountOverlay(): void {
   setSafeSessionFlag(false);
 }
 
-async function toggleOverlay(host: HostDescriptor): Promise<void> {
+async function toggleOverlay(host: HostDescriptor, adapter: HostAdapter): Promise<void> {
   if (activeOverlay) {
     unmountOverlay();
   } else {
-    await mountOverlay(host);
+    await mountOverlay(host, adapter);
   }
 }
 
 async function bootstrap(): Promise<void> {
   const host = detectHost(new URL(window.location.href));
   if (!host) return;
+  const adapter = createAdapterForHost(host.id);
 
   chrome.runtime.onMessage.addListener((msg: unknown) => {
     if (
@@ -83,19 +91,19 @@ async function bootstrap(): Promise<void> {
       msg !== null &&
       (msg as { type?: unknown }).type === 'SADDLE_TOGGLE_OVERLAY'
     ) {
-      void toggleOverlay(host);
+      void toggleOverlay(host, adapter);
     }
   });
 
   const prefs = await loadPrefs();
   if (getSafeSessionFlag()) {
-    await mountOverlay(host, prefs);
+    await mountOverlay(host, adapter, prefs);
     return;
   }
 
   const mode = getHostToastMode(prefs, host.hostKey);
   if (mode === 'always') {
-    await mountOverlay(host, prefs);
+    await mountOverlay(host, adapter, prefs);
     return;
   }
   if (mode === 'never' || toastShownThisLoad) {
@@ -106,13 +114,15 @@ async function bootstrap(): Promise<void> {
   const messages = getMessages(prefs.language);
   dismissToast = showActivationToast(messages, {
     onOpen: () => {
-      void mountOverlay(host, prefs);
+      void mountOverlay(host, adapter, prefs);
     },
     onNotNow: () => {
       // Do nothing; stays dismissed for this page load.
     },
     onAlwaysHost: () => {
-      void setHostToastMode(host.hostKey, 'always').then((updated) => mountOverlay(host, updated));
+      void setHostToastMode(host.hostKey, 'always').then((updated) =>
+        mountOverlay(host, adapter, updated),
+      );
     },
     onNeverHost: () => {
       void setHostToastMode(host.hostKey, 'never');

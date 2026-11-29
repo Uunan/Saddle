@@ -50,4 +50,17 @@ export default tseslint.config(
       },
     },
   },
+  {
+    files: ['test/mock-hosts/**/*.js'],
+    languageOptions: {
+      globals: {
+        window: 'readonly',
+        document: 'readonly',
+        URLSearchParams: 'readonly',
+        setTimeout: 'readonly',
+        setInterval: 'readonly',
+        clearInterval: 'readonly',
+      },
+    },
+  },
 );
