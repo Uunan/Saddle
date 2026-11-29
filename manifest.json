@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "Saddle",
+  "version": "0.1.0",
+  "description": "Local coding agent workspace inside web chat interfaces.",
+  "permissions": ["storage"],
+  "action": {
+    "default_title": "Saddle"
+  },
+  "commands": {
+    "toggle-overlay": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Toggle Saddle overlay"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://gemini.google.com/*",
+        "https://claude.ai/*",
+        "https://aistudio.google.com/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

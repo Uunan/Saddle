@@ -1,0 +1,35 @@
+{
+  "name": "saddle",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local coding agent interface Chrome extension",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/build.mjs --watch",
+    "build": "node scripts/build.mjs",
+    "build:test": "node scripts/build.mjs --test",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src test scripts",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"test/**/*.{ts,tsx,html,js}\"",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run build:test && npm run e2e",
+    "package": "node scripts/package.mjs"
+  },
+  "dependencies": {
+    "preact": "^10.25.4"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.20.0",
+    "@playwright/test": "1.49.1",
+    "@types/chrome": "^0.0.303",
+    "@types/node": "^22.13.4",
+    "eslint": "^9.20.0",
+    "jsdom": "^26.0.0",
+    "prettier": "^3.5.1",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.24.1",
+    "vite": "^6.1.1",
+    "vitest": "^3.0.6"
+  }
+}
