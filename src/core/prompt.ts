@@ -238,7 +238,15 @@ export function buildInitialPrompt(params: {
     );
   }
 
-  sections.push('', 'USER REQUEST:', params.userRequest);
+  sections.push(
+    '',
+    'USER REQUEST:',
+    params.userRequest,
+    '',
+    '<output-format>',
+    `CRITICAL: Your ENTIRE reply MUST be a single \`\`\`\`\`saddle fenced block using Live Nonce ${params.nonce}, starting with \`@@${params.nonce} say\` and ending with \`@@${params.nonce} end\`. Do NOT reply in plain text outside the \`\`\`\`\`saddle block.`,
+    '</output-format>',
+  );
   return sections.join('\n');
 }
 
@@ -259,7 +267,14 @@ export function buildTurnReminderPrompt(params: {
   if (params.treeText) {
     updateLines.push('', 'UPDATED PROJECT FILE TREE:', params.treeText);
   }
-  updateLines.push('</system-update>', '', 'USER MESSAGE:', params.userMessage);
+  updateLines.push(
+    '</system-update>',
+    '',
+    'USER MESSAGE:',
+    params.userMessage,
+    '',
+    `<output-format>Reply ONLY inside one \`\`\`\`\`saddle block with Live Nonce ${params.nonce} (@@${params.nonce} say ... @@${params.nonce} end).</output-format>`,
+  );
   return updateLines.join('\n');
 }
 

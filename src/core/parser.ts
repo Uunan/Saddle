@@ -12,7 +12,7 @@ export interface ParseResult {
 export type ParseInput = string | { text: string; codeBlocks?: string[] };
 
 const DIRECTIVE_RE =
-  /^[ \t]*@@([0-9a-fA-F]{4,12}):?(?:[ \t]+([a-zA-Z_-]+)(?:[ \t]+(.*))?)?$/;
+  /^[ \t]*@@[ \t]*([0-9a-fA-F]{4,12}):?(?:[ \t]+([a-zA-Z_-]+)(?:[ \t]+(.*))?)?$/;
 const NONCELESS_DIRECTIVE_RE = /^[ \t]*@@([a-zA-Z_-]+)(?:[ \t]+(.*))?$/;
 const KNOWN_VERBS = new Set([
   'say',

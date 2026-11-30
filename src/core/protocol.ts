@@ -162,9 +162,20 @@ export function formatFeedbackMessage(params: {
     );
   }
 
+  const totalReadBudget = 24_000;
+  const perReadBudget =
+    readResults.length > 0
+      ? Math.max(2_500, Math.floor(totalReadBudget / readResults.length))
+      : MAX_READ_BYTES;
+
   for (const read of readResults) {
-    const capped = capReadContent(read.content);
-    const marker = read.truncated && !capped.truncated ? '\n[truncated]' : '';
+    const capped = capReadContent(read.content, perReadBudget);
+    const marker =
+      capped.truncated
+        ? '\n[truncated to fit chat message limit — use read path=... start=<line> end=<line> for more]'
+        : read.truncated
+          ? '\n[truncated]'
+          : '';
     const rangeAttr =
       typeof read.startLine === 'number' && typeof read.endLine === 'number'
         ? ` lines=${read.startLine}-${read.endLine}${typeof read.totalLines === 'number' ? ` total=${read.totalLines}` : ''}`
