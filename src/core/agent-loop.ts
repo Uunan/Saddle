@@ -75,6 +75,7 @@ export interface AgentLoopParams {
   signal: AbortSignal;
   initialProtocolFailures?: number;
   isProtocolCorrection?: boolean;
+  autoRecoverProtocol?: boolean;
   conversationHistory?: string;
   bridgeConnected?: boolean;
   runCommand?: (cmd: string) => Promise<RunResultPayload>;
@@ -313,6 +314,43 @@ export async function runAgentLoop(params: AgentLoopParams): Promise<AgentLoopRe
 
       if (isProtocolInvalid) {
         consecutiveProtocolFailures += 1;
+
+        if (params.autoRecoverProtocol) {
+          const cleanProse = reply.text.trim();
+          const hasDummyNonce = /@@[ \t]*000000\b/.test(reply.text);
+          const hasDirectiveAttempt = /^[ \t]*@@/m.test(reply.text);
+          const hasCodeDump = (reply.codeBlocks?.length ?? 0) > 0 || /```/.test(reply.text);
+
+          if (consecutiveProtocolFailures === 1 && step < maxSteps) {
+            setState('feedback');
+            currentNonce = generateNonce();
+            outgoingPrompt = buildProtocolCorrectionPrompt(currentNonce);
+            continue;
+          }
+
+          if (
+            cleanProse.length > 0 &&
+            !hasDummyNonce &&
+            !hasDirectiveAttempt &&
+            !hasCodeDump
+          ) {
+            callbacks?.onStepOutput?.({
+              step,
+              maxSteps,
+              state: 'applying',
+              sayText: cleanProse,
+              cards: [],
+              filesChanged: false,
+            });
+            setState('done');
+            return {
+              status: 'done',
+              stepsUsed: step,
+              changedPaths: Array.from(changedPaths),
+            };
+          }
+        }
+
         setState('error');
         return {
           status: 'protocol_failure',

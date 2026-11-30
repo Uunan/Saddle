@@ -33,7 +33,9 @@ export function summarizeTreeEntries(entries: FsEntry[], truncated: boolean): st
   return lines.join('\n');
 }
 
-export async function buildProjectTreeSummary(fs: ProjectFS, maxEntries = 400): Promise<string> {
+export async function buildProjectTreeSummary(fs: ProjectFS, maxEntries = 200): Promise<string> {
   const { entries, truncated } = await fs.tree(maxEntries);
-  return summarizeTreeEntries(entries, truncated);
+  const full = summarizeTreeEntries(entries, truncated);
+  if (full.length <= 8_000) return full;
+  return `${full.slice(0, 8_000)}\n... (tree capped — use glob or list to explore more)`;
 }

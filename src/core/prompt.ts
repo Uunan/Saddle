@@ -143,14 +143,37 @@ export function normalizeConversationUrl(url: string | null | undefined): string
   }
 }
 
+export function isRootConversationUrl(url: string | null | undefined): boolean {
+  if (!url || !url.trim()) return true;
+  try {
+    const parsed = new URL(url.trim());
+    const cleanPath = parsed.pathname.replace(/\/+$/, '') || '/';
+    return (
+      cleanPath === '/' ||
+      cleanPath === '/app' ||
+      cleanPath === '/new' ||
+      cleanPath === '/prompts/new_chat'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function capPromptSection(text: string, maxChars: number): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= maxChars) return trimmed;
+  return `${trimmed.slice(0, maxChars)}\n[truncated]`;
+}
+
 export function formatConversationHistory(
   messages: Array<{
     role: string;
     text: string;
     actions?: Array<{ verb: string; path?: string; ok: boolean }>;
   }>,
-  maxChars = 12_000,
+  maxChars = 8_000,
 ): string {
+  const inspectVerbs = new Set(['read', 'list', 'glob', 'grep', 'check']);
   const entries: string[] = [];
   for (const msg of messages) {
     if (msg.role !== 'user' && msg.role !== 'assistant') continue;
@@ -159,10 +182,22 @@ export function formatConversationHistory(
     const trimmed = msg.text.trim();
     if (trimmed) parts.push(trimmed);
     if (msg.actions && msg.actions.length > 0) {
-      const actionSummary = msg.actions
-        .map((a) => `${a.verb}${a.path ? `(${a.path})` : ''}:${a.ok ? 'ok' : 'failed'}`)
-        .join(', ');
-      parts.push(`[Actions: ${actionSummary}]`);
+      const inspected = msg.actions.filter((a) => inspectVerbs.has(a.verb));
+      const mutated = msg.actions.filter((a) => !inspectVerbs.has(a.verb));
+      if (mutated.length > 0) {
+        const summary = mutated
+          .map((a) => `${a.verb}${a.path ? `(${a.path})` : ''}:${a.ok ? 'ok' : 'failed'}`)
+          .join(', ');
+        parts.push(`[Applied actions: ${summary}]`);
+      }
+      if (inspected.length > 0) {
+        const summary = inspected
+          .map((a) => `${a.verb}${a.path ? `(${a.path})` : ''}`)
+          .join(', ');
+        parts.push(
+          `[Previously inspected (file contents are NOT in this chat — re-read if needed): ${summary}]`,
+        );
+      }
     }
     if (parts.length > 0) {
       entries.push(`${label}: ${parts.join('\n')}`);
@@ -213,19 +248,23 @@ export function buildInitialPrompt(params: {
   ];
 
   if (params.agentsMd && params.agentsMd.trim().length > 0) {
-    sections.push('', 'PROJECT INSTRUCTIONS (AGENTS.md):', params.agentsMd.trim());
+    sections.push('', 'PROJECT INSTRUCTIONS (AGENTS.md):', capPromptSection(params.agentsMd, 4_000));
   }
 
   if (params.instructionsMd && params.instructionsMd.trim().length > 0) {
-    sections.push('', 'PROJECT INSTRUCTIONS (SADDLE.md):', params.instructionsMd.trim());
+    sections.push(
+      '',
+      'PROJECT INSTRUCTIONS (SADDLE.md):',
+      capPromptSection(params.instructionsMd, 4_000),
+    );
   }
 
   if (params.claudeMd && params.claudeMd.trim().length > 0) {
-    sections.push('', 'PROJECT INSTRUCTIONS (CLAUDE.md):', params.claudeMd.trim());
+    sections.push('', 'PROJECT INSTRUCTIONS (CLAUDE.md):', capPromptSection(params.claudeMd, 4_000));
   }
 
   if (params.packageSummary && params.packageSummary.trim().length > 0) {
-    sections.push('', 'PACKAGE SUMMARY (package.json):', params.packageSummary.trim());
+    sections.push('', 'PACKAGE SUMMARY (package.json):', capPromptSection(params.packageSummary, 2_000));
   }
 
   sections.push('', 'PROJECT FILE TREE:', params.treeText || '(empty project)');

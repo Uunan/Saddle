@@ -285,6 +285,22 @@ export function parseProtocolReply(input: ParseInput, expectedNonce: string): Pa
   }
 
   if (!activeNonce) {
+    if (
+      fromBlock &&
+      !/@@[ \t]*000000\b/.test(source) &&
+      !/^[ \t]*@@/m.test(source) &&
+      source.trim().length > 0
+    ) {
+      warnings.push('Recovered prose-only saddle fence as say action.');
+      return {
+        actions: [{ type: 'say', text: source.trim() }],
+        errors: [],
+        warnings,
+        truncated: false,
+        hasProtocolBlock: true,
+        usedNonce: expectedNonce.toLowerCase(),
+      };
+    }
     return {
       actions: [],
       errors: ['No valid Saddle directive lines found.'],

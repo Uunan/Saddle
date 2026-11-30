@@ -67,10 +67,19 @@ export class BaseAdapter implements HostAdapter {
   }
 
   async newChat(): Promise<void> {
+    this.pendingBaseline = null;
     const btn = queryWithFallbacks(this.selectors.newChatButton).element;
     if (btn instanceof HTMLElement) {
       btn.click();
-      await new Promise((r) => setTimeout(r, 100));
+      const maxWait = __SADDLE_TEST__ ? 300 : 2500;
+      const start = Date.now();
+      await new Promise((r) => setTimeout(r, 80));
+      while (Date.now() - start < maxWait) {
+        if (this.getAssistantMessages().length === 0 && this.isReady()) {
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 80));
+      }
     }
   }
 

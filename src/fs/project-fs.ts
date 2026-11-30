@@ -40,7 +40,12 @@ const IGNORED_TREE_DIRS = new Set([
   'coverage',
   '__pycache__',
   '.venv',
+  'artifacts',
+  'test-results',
+  'playwright-report',
 ]);
+
+const IGNORED_FILE_NAMES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini']);
 
 export async function pickProjectDirectory(testFolderName?: string): Promise<FileSystemDirectoryHandle> {
   if (__SADDLE_TEST__) {
@@ -146,6 +151,12 @@ export class DirectoryHandleProjectFS implements ProjectFS {
     }).values();
 
     for await (const handle of iter) {
+      if (handle.kind === 'file' && IGNORED_FILE_NAMES.has(handle.name)) {
+        continue;
+      }
+      if (handle.kind === 'directory' && handle.name === '.saddle') {
+        continue;
+      }
       const entryPath = clean === '.' ? handle.name : `${clean}/${handle.name}`;
       if (handle.kind === 'file') {
         const file = await (handle as FileSystemFileHandle).getFile();
@@ -180,6 +191,9 @@ export class DirectoryHandleProjectFS implements ProjectFS {
           return;
         }
         if (handle.kind === 'directory' && IGNORED_TREE_DIRS.has(handle.name)) {
+          continue;
+        }
+        if (handle.kind === 'file' && IGNORED_FILE_NAMES.has(handle.name)) {
           continue;
         }
         const entryPath = prefix ? `${prefix}/${handle.name}` : handle.name;
@@ -356,9 +370,10 @@ export class MemoryProjectFS implements ProjectFS {
     }
     for (const [filePath, content] of this.files.entries()) {
       const segs = filePath.split('/');
-      if (segs.some((s) => IGNORED_TREE_DIRS.has(s))) continue;
+      const fileName = segs[segs.length - 1]!;
+      if (segs.some((s) => IGNORED_TREE_DIRS.has(s)) || IGNORED_FILE_NAMES.has(fileName)) continue;
       all.push({
-        name: segs[segs.length - 1]!,
+        name: fileName,
         path: filePath,
         kind: 'file',
         size: new TextEncoder().encode(content).byteLength,

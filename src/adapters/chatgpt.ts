@@ -29,11 +29,13 @@ export const CHATGPT_SELECTORS: SelectorMap = {
     'button[data-composer-streaming="true"]',
   ],
   newChatButton: [
-    'button[aria-label="Yeni sohbet"]',
-    'button[aria-label*="New chat" i]',
-    'a[data-testid="create-new-chat-button"]', // UNVERIFIED: older ChatGPT sidebar new chat link
+    'a[data-testid="create-new-chat-button"]',
     'button[data-testid="create-new-chat-button"]',
+    'button[aria-label="Yeni sohbet"]',
+    'a[aria-label*="Yeni sohbet" i]',
+    'button[aria-label*="New chat" i]',
     'a[aria-label*="New chat" i]',
+    'nav a[href="/"]',
   ],
   assistantMessage: [
     '[data-message-author-role="assistant"]',
@@ -64,15 +66,16 @@ export const CHATGPT_SELECTORS: SelectorMap = {
   errorBanner: [
     '[data-testid="error-banner"]', // UNVERIFIED: assumed error banner testid
     'div[role="alert"]:not([data-type="rate-limit"])',
+    'main div[class*="border-red-"]:not([data-message-author-role])',
+    'main div[class*="text-token-text-error"]',
   ],
 };
 
-const TEMPORARY_CHAT_BUTTON_SELECTORS = [
+// Only match explicit "turn on" labels so an active Temporary Chat is never toggled OFF.
+const TEMPORARY_CHAT_TURN_ON_SELECTORS = [
   'button[aria-label*="Geçici sohbeti aç" i]',
   'button[aria-label*="Turn on temporary chat" i]',
-  'button[aria-label*="Temporary chat" i]:not([aria-pressed="true"])',
-  'button[aria-label*="Geçici sohbet" i]:not([aria-pressed="true"])',
-  'button[data-testid="temporary-chat-button"]:not([aria-pressed="true"])',
+  'button[aria-label*="Enable temporary chat" i]',
 ];
 
 function sleep(ms: number): Promise<void> {
@@ -84,7 +87,7 @@ class ChatGPTAdapter extends BaseAdapter {
     if (__SADDLE_TEST__) return;
     if (window.location.search.includes('temporary-chat=true')) return;
 
-    for (const sel of TEMPORARY_CHAT_BUTTON_SELECTORS) {
+    for (const sel of TEMPORARY_CHAT_TURN_ON_SELECTORS) {
       const btn = document.querySelector<HTMLButtonElement>(sel);
       if (btn && btn.getAttribute('aria-pressed') !== 'true') {
         btn.click();
@@ -96,7 +99,7 @@ class ChatGPTAdapter extends BaseAdapter {
 
   override async newChat(): Promise<void> {
     await super.newChat();
-    await sleep(200);
+    await sleep(150);
     await this.enableTemporaryChatIfAvailable();
   }
 

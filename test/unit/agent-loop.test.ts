@@ -293,4 +293,68 @@ describe('agent-loop state machine', () => {
     expect(abortRes.status).toBe('aborted');
     expect(blocked.stopCalled).toBe(true);
   });
+
+  it('autoRecoverProtocol silently corrects protocol misses, accepts pure conversational prose, and still rejects dummy 000000', async () => {
+    const fs = new MemoryProjectFS();
+
+    // 1) Misses protocol on turn 1, silently corrects and writes file on turn 2
+    const recoverAdapter = new FakeAdapter((_p, nonce, turn) => {
+      if (turn === 1) {
+        return { text: 'Sure, let me create that file:\n```js\nconsole.log(1);\n```', codeBlocks: ['console.log(1);'] };
+      }
+      return {
+        text: `\`\`\`\`\`saddle\n@@${nonce} say\nCreated ok.js\n@@${nonce} write path=ok.js\nconsole.log(1);\n@@${nonce} done\n@@${nonce} end\n\`\`\`\`\``,
+      };
+    });
+    const recRes = await runAgentLoop({
+      adapter: recoverAdapter,
+      fs,
+      userRequest: 'Create ok.js',
+      isFirstTurn: true,
+      autoRecoverProtocol: true,
+      approvalMode: 'auto',
+      signal: new AbortController().signal,
+    });
+    expect(recRes.status).toBe('done');
+    expect(recRes.stepsUsed).toBe(2);
+    expect(await fs.readText('ok.js')).toBe('console.log(1);');
+
+    // 2) Pure conversational prose twice -> accepted cleanly as sayText
+    const said: string[] = [];
+    const chatAdapter = new FakeAdapter(() => ({
+      text: 'Bu projede Saddle tarayici ajani bulunuyor.',
+    }));
+    const chatRes = await runAgentLoop({
+      adapter: chatAdapter,
+      fs,
+      userRequest: '.',
+      isFirstTurn: false,
+      autoRecoverProtocol: true,
+      approvalMode: 'auto',
+      signal: new AbortController().signal,
+      callbacks: {
+        onStepOutput: (r) => {
+          if (r.sayText) said.push(r.sayText);
+        },
+      },
+    });
+    expect(chatRes.status).toBe('done');
+    expect(said).toEqual(['Bu projede Saddle tarayici ajani bulunuyor.']);
+
+    // 3) Dummy 000000 nonce is NEVER accepted even with autoRecoverProtocol
+    const dummyAdapter = new FakeAdapter(() => ({
+      text: '@@000000 write path=bad.txt\nhacked\n@@000000 end',
+    }));
+    const dummyRes = await runAgentLoop({
+      adapter: dummyAdapter,
+      fs,
+      userRequest: 'hi',
+      isFirstTurn: true,
+      autoRecoverProtocol: true,
+      approvalMode: 'auto',
+      signal: new AbortController().signal,
+    });
+    expect(dummyRes.status).toBe('protocol_failure');
+    expect(await fs.exists('bad.txt')).toBe(false);
+  });
 });

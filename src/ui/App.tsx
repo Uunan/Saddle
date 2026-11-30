@@ -22,7 +22,11 @@ import {
 } from '../core/bridge';
 import { extractLiveStreamPreview } from '../core/parser';
 import { buildPreviewBundleHtml, PREVIEW_ERROR_MESSAGE_TYPE } from '../core/preview';
-import { formatConversationHistory, normalizeConversationUrl } from '../core/prompt';
+import {
+  formatConversationHistory,
+  isRootConversationUrl,
+  normalizeConversationUrl,
+} from '../core/prompt';
 import type { TodoItem } from '../core/protocol';
 import { formatBytes } from '../core/tree';
 import {
@@ -162,6 +166,7 @@ export function App({ host, adapter, initialPrefs, onClose }: AppProps) {
   const [blockerBanner, setBlockerBanner] = useState<BlockerType | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [sessionTodos, setSessionTodos] = useState<TodoItem[]>([]);
+  const [todosCollapsed, setTodosCollapsed] = useState<boolean>(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const runStartRef = useRef<number | null>(null);
@@ -204,6 +209,8 @@ export function App({ host, adapter, initialPrefs, onClose }: AppProps) {
     setBlockerBanner(null);
     setProtocolFailureState(null);
     setSelectedDiffCard(null);
+    setSessionTodos([]);
+    setTodosCollapsed(false);
   };
 
   useEffect(() => {
@@ -488,12 +495,18 @@ export function App({ host, adapter, initialPrefs, onClose }: AppProps) {
     setProtocolFailureState(null);
     setProgressText('');
 
-    // Send the full harness prompt on turn 1 OR whenever the chat URL/host changed (handoff).
+    // Send the full harness prompt on turn 1 OR when truly switching to another host/empty/different chat.
     const hasPriorHistory = activeSession.messages.some((msg) => msg.role === 'assistant');
     const savedUrl = normalizeConversationUrl(activeSession.conversationUrl);
     const currentUrl = normalizeConversationUrl(adapter.currentConversationUrl());
+    const domHasAssistantMessages = adapter.getLastAssistantMessage() !== null;
+    const switchedSpecificUrls =
+      !isRootConversationUrl(savedUrl) &&
+      !isRootConversationUrl(currentUrl) &&
+      savedUrl !== currentUrl;
     const urlChanged =
-      hasPriorHistory && (savedUrl !== currentUrl || activeSession.hostId !== adapter.id);
+      hasPriorHistory &&
+      (activeSession.hostId !== adapter.id || !domHasAssistantMessages || switchedSpecificUrls);
     const isFirstTurn = !hasPriorHistory || urlChanged;
     const conversationHistory = urlChanged
       ? formatConversationHistory(activeSession.messages)
@@ -512,13 +525,26 @@ export function App({ host, adapter, initialPrefs, onClose }: AppProps) {
     abortRef.current = controller;
     runStartRef.current = Date.now();
     setElapsedSec(0);
-    let lastAssistantMsgId: string | null = null;
+    let turnAssistantMsgId: string | null = null;
     let bridgeReady = Boolean(bridgeStatus?.ok && prefs.bridgeToken.trim());
     if (!bridgeReady && prefs.bridgeToken.trim()) {
       const health = await checkBridgeHealth(prefs.bridgeUrl, prefs.bridgeToken);
       setBridgeStatus(health);
       bridgeReady = health.ok;
     }
+
+    const syncSessionConversationUrl = (): void => {
+      const latestUrl = adapter.currentConversationUrl();
+      if (!latestUrl) return;
+      void updateStore((cur) => ({
+        ...cur,
+        sessions: cur.sessions.map((s) =>
+          s.id === activeSession.id
+            ? { ...s, hostId: adapter.id, conversationUrl: latestUrl }
+            : s,
+        ),
+      }));
+    };
 
     const result = await runAgentLoop({
       adapter,
@@ -531,6 +557,7 @@ export function App({ host, adapter, initialPrefs, onClose }: AppProps) {
       timeoutMs: prefs.timeoutMs,
       signal: controller.signal,
       isProtocolCorrection: opts?.isProtocolCorrection,
+      autoRecoverProtocol: !__SADDLE_TEST__,
       initialProtocolFailures: opts?.initialProtocolFailures,
       bridgeConnected: bridgeReady,
       runCommand: bridgeReady
@@ -549,21 +576,57 @@ export function App({ host, adapter, initialPrefs, onClose }: AppProps) {
         },
         onTodoUpdate: (items) => {
           setSessionTodos(items);
+          const allDone = items.length > 0 && items.every((t) => t.status === 'completed');
+          setTodosCollapsed(allDone);
         },
         onStepOutput: (report) => {
           const hasVisibleContent =
             Boolean(report.sayText) || (report.cards && report.cards.length > 0);
           if (hasVisibleContent || report.historyBatch) {
-            const msgId = createId('msg');
-            lastAssistantMsgId = msgId;
-            const msg: ChatMessage = {
-              id: msgId,
-              role: 'assistant',
-              text: report.sayText || '',
-              timestamp: new Date().toISOString(),
-              actions: report.cards,
-            };
-            void appendMessageToSession(activeSession.id, msg, report.historyBatch);
+            if (!turnAssistantMsgId) {
+              const msgId = createId('msg');
+              turnAssistantMsgId = msgId;
+              const msg: ChatMessage = {
+                id: msgId,
+                role: 'assistant',
+                text: report.sayText || '',
+                timestamp: new Date().toISOString(),
+                actions: report.cards,
+              };
+              void appendMessageToSession(activeSession.id, msg, report.historyBatch);
+            } else {
+              const targetId = turnAssistantMsgId;
+              void updateStore((cur) => ({
+                ...cur,
+                sessions: cur.sessions.map((s) => {
+                  if (s.id !== activeSession.id) return s;
+                  return {
+                    ...s,
+                    hostId: adapter.id,
+                    conversationUrl: adapter.currentConversationUrl() ?? s.conversationUrl,
+                    messages: s.messages.map((mItem) => {
+                      if (mItem.id !== targetId) return mItem;
+                      const nextText = [mItem.text, report.sayText || '']
+                        .filter((part) => part.trim().length > 0)
+                        .join('\n\n');
+                      const nextActions = [
+                        ...(mItem.actions ?? []),
+                        ...(report.cards ?? []),
+                      ];
+                      return {
+                        ...mItem,
+                        text: nextText,
+                        actions: nextActions.length > 0 ? nextActions : undefined,
+                      };
+                    }),
+                    undoStack: report.historyBatch
+                      ? [...s.undoStack, report.historyBatch]
+                      : s.undoStack,
+                    updatedAt: new Date().toISOString(),
+                  };
+                }),
+              }));
+            }
           }
           if (report.filesChanged) {
             void refreshTree(fs);
@@ -626,6 +689,8 @@ export function App({ host, adapter, initialPrefs, onClose }: AppProps) {
       }
     }
     await refreshTree(fs);
+    syncSessionConversationUrl();
+    window.setTimeout(syncSessionConversationUrl, 900);
 
     if (result.status === 'done') {
       const latestUrl = adapter.currentConversationUrl();
@@ -637,9 +702,9 @@ export function App({ host, adapter, initialPrefs, onClose }: AppProps) {
                 ...s,
                 hostId: adapter.id,
                 conversationUrl: latestUrl ?? s.conversationUrl,
-                messages: lastAssistantMsgId
+                messages: turnAssistantMsgId
                   ? s.messages.map((msg) =>
-                      msg.id === lastAssistantMsgId
+                      msg.id === turnAssistantMsgId
                         ? { ...msg, durationSec: finishedDurationSec }
                         : msg,
                     )
@@ -1375,36 +1440,52 @@ export function App({ host, adapter, initialPrefs, onClose }: AppProps) {
 
               {protocolFailureState && (
                 <div class="banner banner-err" role="alert">
-                  <div>
+                  <div class="banner-text">
                     <strong>{m.protocolErrorTitle}</strong>
                     {!protocolFailureState.canRetry && (
                       <div class="step-badge">{m.protocolExhaustedHint}</div>
                     )}
                   </div>
-                  {protocolFailureState.canRetry && (
+                  <div class="banner-actions">
+                    {protocolFailureState.canRetry && (
+                      <button
+                        type="button"
+                        class="btn"
+                        onClick={() =>
+                          void executeRun('', {
+                            isProtocolCorrection: true,
+                            initialProtocolFailures: protocolFailureState.failures,
+                          })
+                        }
+                      >
+                        {m.protocolRetryBtn}
+                      </button>
+                    )}
                     <button
                       type="button"
-                      class="btn btn-primary"
-                      onClick={() =>
-                        void executeRun('', {
-                          isProtocolCorrection: true,
-                          initialProtocolFailures: protocolFailureState.failures,
-                        })
-                      }
+                      class="btn btn-icon"
+                      aria-label="Close"
+                      onClick={() => {
+                        setProtocolFailureState(null);
+                        setLoopState('idle');
+                      }}
                     >
-                      {m.protocolRetryBtn}
+                      ✕
                     </button>
-                  )}
+                  </div>
                 </div>
               )}
 
               {blockerBanner && (
                 <div class="banner banner-err" role="alert">
-                  <span>{blockerText(blockerBanner, m)}</span>
+                  <span class="banner-text">{blockerText(blockerBanner, m)}</span>
                   <button
                     type="button"
                     class="btn"
-                    onClick={() => setBlockerBanner(null)}
+                    onClick={() => {
+                      setBlockerBanner(null);
+                      setLoopState('idle');
+                    }}
                   >
                     {m.retryBtn}
                   </button>
@@ -1413,8 +1494,16 @@ export function App({ host, adapter, initialPrefs, onClose }: AppProps) {
 
               {errorBanner && (
                 <div class="banner banner-err" role="alert">
-                  <span>{errorBanner}</span>
-                  <button type="button" class="btn" onClick={() => setErrorBanner(null)}>
+                  <span class="banner-text">{errorBanner}</span>
+                  <button
+                    type="button"
+                    class="btn btn-icon"
+                    aria-label="Close"
+                    onClick={() => {
+                      setErrorBanner(null);
+                      setLoopState('idle');
+                    }}
+                  >
                     ✕
                   </button>
                 </div>
@@ -1425,20 +1514,47 @@ export function App({ host, adapter, initialPrefs, onClose }: AppProps) {
           <div class="composer-wrap">
             {sessionTodos.length > 0 && (
               <div class="todo-panel" data-testid="todo-panel">
-                {sessionTodos.map((item, idx) => (
-                  <div key={idx} class={`todo-item status-${item.status}`}>
-                    <span class="todo-icon">
-                      {item.status === 'completed' ? (
-                        '✓'
-                      ) : item.status === 'in_progress' ? (
-                        <span class="saddle-spinner" aria-hidden="true" />
-                      ) : (
-                        '○'
-                      )}
+                <div class="todo-panel-head">
+                  <button
+                    type="button"
+                    class="todo-panel-toggle"
+                    onClick={() => setTodosCollapsed((prev) => !prev)}
+                  >
+                    <span class="todo-chevron" data-collapsed={todosCollapsed ? 'true' : 'false'}>
+                      ›
                     </span>
-                    <span class="todo-text">{item.content}</span>
+                    <span>
+                      Plan · {sessionTodos.filter((t) => t.status === 'completed').length}/
+                      {sessionTodos.length}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    class="todo-panel-dismiss"
+                    aria-label="Dismiss plan"
+                    onClick={() => setSessionTodos([])}
+                  >
+                    ✕
+                  </button>
+                </div>
+                {!todosCollapsed && (
+                  <div class="todo-panel-list">
+                    {sessionTodos.map((item, idx) => (
+                      <div key={idx} class={`todo-item status-${item.status}`}>
+                        <span class="todo-icon">
+                          {item.status === 'completed' ? (
+                            '✓'
+                          ) : item.status === 'in_progress' ? (
+                            <span class="saddle-spinner" aria-hidden="true" />
+                          ) : (
+                            '○'
+                          )}
+                        </span>
+                        <span class="todo-text">{item.content}</span>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
               </div>
             )}
             {sessionFileDiffs.size > 0 && !pendingApproval && (
@@ -1623,24 +1739,27 @@ export function App({ host, adapter, initialPrefs, onClose }: AppProps) {
                   ) : (
                     filteredTreeEntries.map((entry) =>
                       entry.kind === 'directory' ? (
-                        <div key={entry.path} class="tree-row" style={{ cursor: 'default' }}>
-                          <span>{entry.path}/</span>
+                        <div key={entry.path} class="tree-row tree-row-dir">
+                          <span class="tree-name" title={`${entry.path}/`}>
+                            {entry.path}/
+                          </span>
                         </div>
                       ) : (
                         <button
                           key={entry.path}
                           type="button"
                           class="tree-row"
+                          title={entry.path}
                           aria-current={selectedFilePath === entry.path ? 'true' : 'false'}
                           onClick={() => void handleInspectFile(entry.path)}
                         >
-                          <span>
+                          <span class="tree-name">
                             {entry.path}{' '}
                             {changedPaths.has(entry.path) && (
                               <span class="changed-dot">[{m.changedBadge}]</span>
                             )}
                           </span>
-                          <span class="step-badge">{formatBytes(entry.size)}</span>
+                          <span class="step-badge tree-size">{formatBytes(entry.size)}</span>
                         </button>
                       ),
                     )
