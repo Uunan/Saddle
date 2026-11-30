@@ -67,8 +67,49 @@ export const CHATGPT_SELECTORS: SelectorMap = {
   ],
 };
 
+const TEMPORARY_CHAT_BUTTON_SELECTORS = [
+  'button[aria-label*="Geçici sohbeti aç" i]',
+  'button[aria-label*="Turn on temporary chat" i]',
+  'button[aria-label*="Temporary chat" i]:not([aria-pressed="true"])',
+  'button[aria-label*="Geçici sohbet" i]:not([aria-pressed="true"])',
+  'button[data-testid="temporary-chat-button"]:not([aria-pressed="true"])',
+];
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+class ChatGPTAdapter extends BaseAdapter {
+  private async enableTemporaryChatIfAvailable(): Promise<void> {
+    if (__SADDLE_TEST__) return;
+    if (window.location.search.includes('temporary-chat=true')) return;
+
+    for (const sel of TEMPORARY_CHAT_BUTTON_SELECTORS) {
+      const btn = document.querySelector<HTMLButtonElement>(sel);
+      if (btn && btn.getAttribute('aria-pressed') !== 'true') {
+        btn.click();
+        await sleep(250);
+        return;
+      }
+    }
+  }
+
+  override async newChat(): Promise<void> {
+    await super.newChat();
+    await sleep(200);
+    await this.enableTemporaryChatIfAvailable();
+  }
+
+  override async send(text: string): Promise<void> {
+    if (!__SADDLE_TEST__ && !window.location.pathname.startsWith('/c/')) {
+      await this.enableTemporaryChatIfAvailable();
+    }
+    await super.send(text);
+  }
+}
+
 export function createChatGPTAdapter(): BaseAdapter {
-  return new BaseAdapter({
+  return new ChatGPTAdapter({
     id: 'chatgpt',
     displayName: 'ChatGPT',
     selectors: CHATGPT_SELECTORS,
