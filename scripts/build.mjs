@@ -55,6 +55,7 @@ function makeConfig(entryName, entryPath, format) {
     build: {
       outDir,
       emptyOutDir: false,
+      assetsInlineLimit: 32768,
       sourcemap: isTest ? 'inline' : false,
       minify: !isTest,
       watch: isWatch ? {} : null,

@@ -23,6 +23,10 @@ export const CHATGPT_SELECTORS: SelectorMap = {
     'button[aria-label*="Stop generating" i]',
     'button[aria-label="Stop" i]',
     'button[aria-label*="durdur" i]',
+    'form button[aria-label*="stop" i]',
+    'form button[aria-label*="cancel" i]',
+    'form button[aria-label*="iptal" i]',
+    'button[data-composer-streaming="true"]',
   ],
   newChatButton: [
     'button[aria-label="Yeni sohbet"]',
@@ -33,8 +37,8 @@ export const CHATGPT_SELECTORS: SelectorMap = {
   ],
   assistantMessage: [
     '[data-message-author-role="assistant"]',
-    'main div:has(+ .turn-action-controls button[aria-label="Sesli oku"], + .turn-action-controls button[aria-label="Read aloud"], + .turn-action-controls button[aria-label="Paylaş"], + .turn-action-controls button[aria-label="Share"])',
-    'main div:has(+ .turn-action-controls)', // UNVERIFIED: generic turn-action-controls fallback
+    'div.group.flex.flex-col:not(.min-w-0) > div:not(.turn-action-controls):has([class*="MarkdownRoot-"]), div:has(+ .turn-action-controls)',
+    '[class*="MarkdownRoot-"]:not([class*="user-message"] *)',
     'article[data-testid^="conversation-turn-"]:has([data-message-author-role="assistant"])', // UNVERIFIED: older turn wrapper structure
     'article[data-testid^="conversation-turn-"]:has(.markdown)', // UNVERIFIED: older markdown turn fallback
   ],

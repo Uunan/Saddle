@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createAdapterForHost } from '../../src/adapters';
+import { runDiagnosticPing } from '../../src/adapters/base';
 import { createChatGPTAdapter } from '../../src/adapters/chatgpt';
 import {
   extractAssistantContent,
+  queryAllWithFallbacks,
   queryWithFallbacks,
   readComposerText,
   setComposerText,
@@ -180,5 +182,90 @@ describe('adapter dom-utils and ChatGPT adapter', () => {
     expect(report.entries.find((e) => e.key === 'sendButton')?.found).toBe(true);
     const msg = adapter.getLastAssistantMessage();
     expect(msg?.codeBlocks).toEqual(['@@ae7d8a say\npong\n@@ae7d8a end']);
+  });
+
+  it('prefers visible nodes over hidden cached route duplicates and detects streaming MarkdownRoot turns', () => {
+    document.body.textContent = '';
+
+    // Hidden cached subtree appearing earlier in DOM
+    const hiddenWrap = document.createElement('div');
+    hiddenWrap.style.display = 'none';
+    const hiddenTurn = document.createElement('div');
+    hiddenTurn.className = 'group flex flex-col';
+    const hiddenBody = document.createElement('div');
+    const hiddenMd = document.createElement('div');
+    hiddenMd.className = 'MarkdownRoot-rZKhxa';
+    hiddenMd.textContent = 'stale hidden response';
+    hiddenBody.appendChild(hiddenMd);
+    const hiddenActions = document.createElement('div');
+    hiddenActions.className = 'turn-action-controls';
+    hiddenTurn.append(hiddenBody, hiddenActions);
+
+    const hiddenComposer = document.createElement('div');
+    hiddenComposer.className = 'ProseMirror';
+    hiddenComposer.setAttribute('contenteditable', 'true');
+    const hiddenStop = document.createElement('button');
+    hiddenStop.setAttribute('data-testid', 'stop-button');
+    hiddenWrap.append(hiddenTurn, hiddenComposer, hiddenStop);
+
+    // Visible streaming subtree outside <main> without .turn-action-controls yet
+    const visibleWrap = document.createElement('div');
+    const visibleTurn = document.createElement('div');
+    visibleTurn.className = 'group flex flex-col';
+    const visibleBody = document.createElement('div');
+    visibleBody.className = 'flex flex-col stack-eQ550z';
+    const visibleMd = document.createElement('div');
+    visibleMd.className = 'MarkdownRoot-rZKhxa';
+    visibleMd.textContent = '@@123456 say\nMerhaba!\n@@123456 end';
+    visibleBody.appendChild(visibleMd);
+    visibleTurn.appendChild(visibleBody);
+
+    const visibleComposer = document.createElement('div');
+    visibleComposer.className = 'ProseMirror';
+    visibleComposer.setAttribute('contenteditable', 'true');
+    visibleWrap.append(visibleTurn, visibleComposer);
+
+    document.body.append(hiddenWrap, visibleWrap);
+
+    const composerRes = queryWithFallbacks(['div.ProseMirror[contenteditable="true"]']);
+    expect(composerRes.element).toBe(visibleComposer);
+
+    const adapter = createChatGPTAdapter();
+    expect(adapter.isGenerating()).toBe(false);
+    expect(adapter.getLastAssistantMessage()?.text).toContain('Merhaba!');
+
+    const matched = queryAllWithFallbacks([
+      'div.group.flex.flex-col:not(.min-w-0) > div:not(.turn-action-controls):has([class*="MarkdownRoot-"]), div:has(+ .turn-action-controls)',
+    ]);
+    expect(matched.elements).toEqual([visibleBody]);
+  });
+
+  it('runDiagnosticPing succeeds even when host replies synchronously or repeats pong', async () => {
+    document.body.textContent = '';
+    const composer = document.createElement('div');
+    composer.className = 'ProseMirror';
+    composer.setAttribute('contenteditable', 'true');
+    const sendBtn = document.createElement('button');
+    sendBtn.type = 'submit';
+    sendBtn.setAttribute('aria-label', 'Gönder');
+
+    const thread = document.createElement('main');
+    const prevTurn = document.createElement('div');
+    prevTurn.setAttribute('data-message-author-role', 'assistant');
+    prevTurn.textContent = 'pong';
+    thread.appendChild(prevTurn);
+
+    sendBtn.addEventListener('click', () => {
+      const nextTurn = document.createElement('div');
+      nextTurn.setAttribute('data-message-author-role', 'assistant');
+      nextTurn.textContent = 'pong';
+      thread.appendChild(nextTurn);
+    });
+
+    document.body.append(thread, composer, sendBtn);
+    const adapter = createChatGPTAdapter();
+    const res = await runDiagnosticPing(adapter, 5000);
+    expect(res.ok).toBe(true);
+    expect(res.replyPreview).toBe('pong');
   });
 });

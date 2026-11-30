@@ -57,6 +57,35 @@ export function sanitizeListPath(rawPath: string): string {
   return sanitizeRelativePath(trimmed.replace(/\/+$/, ''));
 }
 
+export function sanitizeGlobPattern(rawPattern: string): string {
+  const trimmed = rawPattern.trim();
+  if (trimmed.length === 0) {
+    throw new Error('Glob pattern cannot be empty.');
+  }
+  if (trimmed.length > MAX_PATH_LENGTH) {
+    throw new Error(`Glob pattern exceeds ${MAX_PATH_LENGTH} characters.`);
+  }
+  if (CONTROL_CHAR_RE.test(trimmed)) {
+    throw new Error('Glob pattern contains control characters.');
+  }
+  if (trimmed.includes('\\')) {
+    throw new Error('Use forward slashes in glob patterns.');
+  }
+  if (trimmed.startsWith('/')) {
+    throw new Error('Absolute glob patterns are not allowed.');
+  }
+  const segs = trimmed.split('/');
+  for (const seg of segs) {
+    if (seg === '..') {
+      throw new Error('Parent traversal (..) is not allowed in glob patterns.');
+    }
+  }
+  if (RESERVED_TOP_DIRS.has(segs[0] ?? '')) {
+    throw new Error(`Access to "${segs[0]}/" is forbidden.`);
+  }
+  return trimmed;
+}
+
 export function assertValidTextBytes(bytes: Uint8Array, filePath: string): string {
   if (bytes.byteLength > MAX_FILE_BYTES) {
     throw new Error(`File "${filePath}" exceeds 1 MB limit (${bytes.byteLength} bytes).`);

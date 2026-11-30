@@ -17,6 +17,11 @@ export interface Messages {
   connectedTo: string;
   statusReady: string;
   statusGenerating: string;
+  statusSending: string;
+  statusParsing: string;
+  statusApproval: string;
+  statusApplying: string;
+  statusFeedback: string;
   statusError: string;
   modeAsk: string;
   modeAuto: string;
@@ -58,6 +63,7 @@ export interface Messages {
   applyAll: string;
   applySelected: string;
   reject: string;
+  allowCmdSession: string;
   protocolErrorTitle: string;
   protocolRetryBtn: string;
   copyReport: string;
@@ -88,6 +94,22 @@ export interface Messages {
   noIndexHtml: string;
   noHistoryYet: string;
   historyRestore: string;
+  filesFilterPlaceholder: string;
+  refreshFiles: string;
+  bridgeTitle: string;
+  bridgeUrlLabel: string;
+  bridgeTokenLabel: string;
+  bridgeTestBtn: string;
+  bridgeConnected: string;
+  bridgeDisconnected: string;
+  bridgeShortLabel: string;
+  bridgeHintText: string;
+  previewErrorsTitle: string;
+  sendErrorsToAgent: string;
+  clearErrors: string;
+  charCountUnit: string;
+  filesChangedLabel: string;
+  reviewLabel: string;
 }
 
 const tr: Messages = {
@@ -107,6 +129,11 @@ const tr: Messages = {
   connectedTo: 'Bağlı:',
   statusReady: 'hazır',
   statusGenerating: 'üretiyor',
+  statusSending: 'gönderiliyor',
+  statusParsing: 'ayrıştırılıyor',
+  statusApproval: 'onay bekliyor',
+  statusApplying: 'uygulanıyor',
+  statusFeedback: 'sonuç iletiliyor',
   statusError: 'hata',
   modeAsk: 'Sor',
   modeAuto: 'Otomatik',
@@ -148,6 +175,7 @@ const tr: Messages = {
   applyAll: 'Tümünü uygula',
   applySelected: 'Seçilenleri uygula',
   reject: 'Reddet',
+  allowCmdSession: 'Bu komuta oturumda izin ver',
   protocolErrorTitle: 'Model protokole uymadı',
   protocolRetryBtn: 'Hatırlat ve tekrar dene',
   copyReport: 'Raporu kopyala',
@@ -162,7 +190,7 @@ const tr: Messages = {
   noFilesSelected: 'Önizlemek için bir dosya seçin.',
   noDiffSelected: 'Henüz gösterilecek bir değişiklik yok.',
   sampleWelcome: 'Başlamak için bir proje klasörü seçin ve isteğinizi yazın.',
-  approvalTitle: 'Değişiklikleri onayla',
+  approvalTitle: 'Değişiklikleri ve komutları onayla',
   blockerLogin: 'Sitede oturum açmanız gerekiyor. Saddle’ı kapatıp giriş yaptıktan sonra tekrar açın.',
   blockerRateLimit: 'Site kullanım/hız sınırına ulaşıldı. Bir süre bekleyip tekrar deneyin.',
   blockerCaptcha: 'Site doğrulama (CAPTCHA) istiyor. Doğrulamayı site üzerinde tamamlayın.',
@@ -178,6 +206,22 @@ const tr: Messages = {
   noIndexHtml: 'Önizlemek için kök dizinde index.html bulunamadı.',
   noHistoryYet: 'Henüz geri alınabilecek bir değişiklik yok.',
   historyRestore: 'Bu adımı geri al',
+  filesFilterPlaceholder: 'Dosya ara…',
+  refreshFiles: 'Yenile',
+  bridgeTitle: 'Terminal Köprüsü (Opsiyonel)',
+  bridgeUrlLabel: 'Köprü URL',
+  bridgeTokenLabel: 'Erişim Tokenı',
+  bridgeTestBtn: 'Bağlantıyı test et',
+  bridgeConnected: 'Bağlı',
+  bridgeDisconnected: 'Bağlı değil',
+  bridgeShortLabel: 'Terminal',
+  bridgeHintText: 'Gerçek test/build komutları için proje klasöründe `npm run bridge -- --dir <klasör>` çalıştırın.',
+  previewErrorsTitle: 'Çalışma zamanı hataları',
+  sendErrorsToAgent: 'Hatayı ajana gönder',
+  clearErrors: 'Temizle',
+  charCountUnit: 'karakter',
+  filesChangedLabel: 'dosya değişti',
+  reviewLabel: 'İncele',
 };
 
 const en: Messages = {
@@ -197,6 +241,11 @@ const en: Messages = {
   connectedTo: 'Connected to',
   statusReady: 'ready',
   statusGenerating: 'generating',
+  statusSending: 'sending',
+  statusParsing: 'parsing',
+  statusApproval: 'awaiting approval',
+  statusApplying: 'applying',
+  statusFeedback: 'sending results',
   statusError: 'error',
   modeAsk: 'Ask',
   modeAuto: 'Auto',
@@ -238,6 +287,7 @@ const en: Messages = {
   applyAll: 'Apply all',
   applySelected: 'Apply selected',
   reject: 'Reject',
+  allowCmdSession: 'Allow this command for session',
   protocolErrorTitle: 'Model did not follow the protocol',
   protocolRetryBtn: 'Remind and retry',
   copyReport: 'Copy report',
@@ -252,7 +302,7 @@ const en: Messages = {
   noFilesSelected: 'Select a file to inspect.',
   noDiffSelected: 'No diffs to display yet.',
   sampleWelcome: 'Pick a project folder and write a prompt to begin.',
-  approvalTitle: 'Approve file changes',
+  approvalTitle: 'Approve file changes and commands',
   blockerLogin: 'Login required on the host site. Sign in on the underlying page and retry.',
   blockerRateLimit: 'Host rate limit reached. Wait a moment and retry.',
   blockerCaptcha: 'Host requires CAPTCHA verification. Complete it on the underlying page.',
@@ -268,6 +318,22 @@ const en: Messages = {
   noIndexHtml: 'No index.html found at project root to preview.',
   noHistoryYet: 'No recorded changes to undo yet.',
   historyRestore: 'Revert this batch',
+  filesFilterPlaceholder: 'Filter files…',
+  refreshFiles: 'Refresh',
+  bridgeTitle: 'Terminal Bridge (Optional)',
+  bridgeUrlLabel: 'Bridge URL',
+  bridgeTokenLabel: 'Access Token',
+  bridgeTestBtn: 'Test connection',
+  bridgeConnected: 'Connected',
+  bridgeDisconnected: 'Not connected',
+  bridgeShortLabel: 'Terminal',
+  bridgeHintText: 'Run `npm run bridge -- --dir <folder>` to allow real test/build execution.',
+  previewErrorsTitle: 'Runtime errors',
+  sendErrorsToAgent: 'Send error to agent',
+  clearErrors: 'Clear',
+  charCountUnit: 'characters',
+  filesChangedLabel: 'files changed',
+  reviewLabel: 'Review',
 };
 
 const BUNDLES: Record<Language, Messages> = { tr, en };

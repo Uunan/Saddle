@@ -47,6 +47,7 @@ export class BaseAdapter implements HostAdapter {
   protected readonly selectors: SelectorMap;
   protected readonly quietPeriodMs: number;
   private readonly matcher: (url: URL) => boolean;
+  private pendingBaseline: { count: number; lastText: string; capturedAt: number } | null = null;
 
   constructor(config: BaseAdapterConfig) {
     this.id = config.id;
@@ -94,6 +95,12 @@ export class BaseAdapter implements HostAdapter {
       throw new Error(`Composer element not found on ${this.displayName}.`);
     }
 
+    this.pendingBaseline = {
+      count: this.getAssistantMessages().length,
+      lastText: this.getLastAssistantMessage()?.text ?? '',
+      capturedAt: Date.now(),
+    };
+
     await setComposerText(composerRes.element, text, this.selectors.attachmentChip);
 
     const sendBtn = await waitForEnabledElement(
@@ -125,8 +132,14 @@ export class BaseAdapter implements HostAdapter {
     signal: AbortSignal;
   }): Promise<void> {
     const { timeoutMs, onProgress, signal } = opts;
-    const baselineCount = this.getAssistantMessages().length;
-    const baselineLastText = this.getLastAssistantMessage()?.text ?? '';
+    const freshBaseline =
+      this.pendingBaseline && Date.now() - this.pendingBaseline.capturedAt < 10_000
+        ? this.pendingBaseline
+        : null;
+    this.pendingBaseline = null;
+
+    const baselineCount = freshBaseline?.count ?? this.getAssistantMessages().length;
+    const baselineLastText = freshBaseline?.lastText ?? this.getLastAssistantMessage()?.text ?? '';
 
     const startTime = Date.now();
     let sawActivity = this.isGenerating();
@@ -137,11 +150,13 @@ export class BaseAdapter implements HostAdapter {
       let settled = false;
       let observer: MutationObserver | null = null;
       let pollId: ReturnType<typeof setInterval> | null = null;
+      let mutationDebounce: ReturnType<typeof setTimeout> | null = null;
 
       const cleanup = (): void => {
         settled = true;
         observer?.disconnect();
         if (pollId !== null) clearInterval(pollId);
+        if (mutationDebounce !== null) clearTimeout(mutationDebounce);
         signal.removeEventListener('abort', onAbort);
       };
 
@@ -174,6 +189,12 @@ export class BaseAdapter implements HostAdapter {
         observer?.disconnect();
         observer = new MutationObserver(() => {
           lastMutationAt = Date.now();
+          if (mutationDebounce === null && !settled) {
+            mutationDebounce = setTimeout(() => {
+              mutationDebounce = null;
+              checkState();
+            }, 60);
+          }
         });
         observer.observe(target, { childList: true, subtree: true, characterData: true });
         observedTarget = target;
@@ -210,7 +231,7 @@ export class BaseAdapter implements HostAdapter {
         if (currentLastText !== lastTextSnapshot) {
           lastTextSnapshot = currentLastText;
           lastMutationAt = Date.now();
-          onProgress?.(`${currentLastText.length} chars`);
+          onProgress?.(currentLastText);
         }
 
         if (sawActivity && !generating) {
@@ -222,7 +243,7 @@ export class BaseAdapter implements HostAdapter {
         }
       };
 
-      pollId = setInterval(checkState, 300);
+      pollId = setInterval(checkState, 100);
       checkState();
     });
   }
@@ -282,7 +303,8 @@ export async function runDiagnosticPing(
   }
 
   const controller = new AbortController();
-  const prevCount = adapter.getLastAssistantMessage()?.text ?? '';
+  const prevText = adapter.getLastAssistantMessage()?.text ?? '';
+  const prevMsgCount = report.entries.find((e) => e.key === 'assistantMessage')?.count ?? 0;
 
   try {
     await adapter.send('ping');
@@ -297,7 +319,12 @@ export async function runDiagnosticPing(
   let sawGen = adapter.isGenerating();
   const genDeadline = Date.now() + 2000;
   while (!sawGen && Date.now() < genDeadline) {
-    if ((adapter.getLastAssistantMessage()?.text ?? '') !== prevCount) {
+    const curMsgCount =
+      adapter.selfCheck().entries.find((e) => e.key === 'assistantMessage')?.count ?? 0;
+    if (
+      curMsgCount > prevMsgCount ||
+      (adapter.getLastAssistantMessage()?.text ?? '') !== prevText
+    ) {
       sawGen = true;
       break;
     }

@@ -4,15 +4,59 @@ export interface QueryFallbackResult {
   totalCount: number;
 }
 
+export function isElementVisible(el: Element): boolean {
+  let cur: Element | null = el;
+  while (cur) {
+    if (cur instanceof HTMLElement && cur.hidden) {
+      return false;
+    }
+    if (cur.getAttribute('aria-hidden') === 'true' || cur.hasAttribute('inert')) {
+      return false;
+    }
+    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+      const style = window.getComputedStyle(cur);
+      if (style.display === 'none' || style.visibility === 'hidden') {
+        return false;
+      }
+    }
+    cur = cur.parentElement;
+  }
+
+  // Only enforce geometric rects when running in a real layout engine (skip in JSDOM where all rects are 0).
+  if (
+    typeof document !== 'undefined' &&
+    document.documentElement &&
+    document.documentElement.getBoundingClientRect().width > 0
+  ) {
+    if (el.getClientRects().length === 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function queryWithFallbacks(
   selectors: readonly string[],
   root: ParentNode = document,
 ): QueryFallbackResult {
+  let hiddenFallback: QueryFallbackResult | null = null;
+
   for (const selector of selectors) {
     try {
-      const matches = root.querySelectorAll(selector);
-      if (matches.length > 0) {
+      const matches = Array.from(root.querySelectorAll(selector));
+      if (matches.length === 0) continue;
+
+      const visibleMatches = matches.filter(isElementVisible);
+      if (visibleMatches.length > 0) {
         return {
+          element: visibleMatches[0] ?? null,
+          matchedSelector: selector,
+          totalCount: visibleMatches.length,
+        };
+      }
+
+      if (!hiddenFallback) {
+        hiddenFallback = {
           element: matches[0] ?? null,
           matchedSelector: selector,
           totalCount: matches.length,
@@ -22,24 +66,33 @@ export function queryWithFallbacks(
       // Ignore invalid selector syntax from defensive fallbacks.
     }
   }
-  return { element: null, matchedSelector: null, totalCount: 0 };
+  return hiddenFallback ?? { element: null, matchedSelector: null, totalCount: 0 };
 }
 
 export function queryAllWithFallbacks(
   selectors: readonly string[],
   root: ParentNode = document,
 ): { elements: Element[]; matchedSelector: string | null } {
+  let hiddenFallback: { elements: Element[]; matchedSelector: string | null } | null = null;
+
   for (const selector of selectors) {
     try {
       const matches = Array.from(root.querySelectorAll(selector));
-      if (matches.length > 0) {
-        return { elements: matches, matchedSelector: selector };
+      if (matches.length === 0) continue;
+
+      const visibleMatches = matches.filter(isElementVisible);
+      if (visibleMatches.length > 0) {
+        return { elements: visibleMatches, matchedSelector: selector };
+      }
+
+      if (!hiddenFallback) {
+        hiddenFallback = { elements: matches, matchedSelector: selector };
       }
     } catch {
       // Ignore invalid selector syntax.
     }
   }
-  return { elements: [], matchedSelector: null };
+  return hiddenFallback ?? { elements: [], matchedSelector: null };
 }
 
 export function isElementEnabled(el: Element | null): boolean {
@@ -49,26 +102,14 @@ export function isElementEnabled(el: Element | null): boolean {
   }
   if (el.getAttribute('aria-disabled') === 'true') return false;
   if (el.hasAttribute('disabled')) return false;
-  if (el.getAttribute('aria-hidden') === 'true') return false;
-  if (el instanceof HTMLElement) {
-    if (el.hidden || el.style.display === 'none' || el.style.visibility === 'hidden') {
-      return false;
-    }
-    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
-      const style = window.getComputedStyle(el);
-      if (style.display === 'none' || style.visibility === 'hidden') {
-        return false;
-      }
-    }
-  }
-  return true;
+  return isElementVisible(el);
 }
 
 export function normalizeComposerText(value: string): string {
   return value
     .replace(/\r\n/g, '\n')
     .replace(/\u00a0/g, ' ')
-    .replace(/\u200b/g, '')
+    .replace(/[\u200b\ufeff]/g, '')
     .trimEnd();
 }
 
@@ -248,15 +289,28 @@ export async function waitForEnabledElement(
 }
 
 export function triggerEnterKey(el: HTMLElement): void {
-  const down = new KeyboardEvent('keydown', {
+  const init: KeyboardEventInit = {
     key: 'Enter',
     code: 'Enter',
     keyCode: 13,
     which: 13,
     bubbles: true,
     cancelable: true,
-  });
-  el.dispatchEvent(down);
+  };
+  el.dispatchEvent(new KeyboardEvent('keydown', init));
+  el.dispatchEvent(new KeyboardEvent('keypress', init));
+  el.dispatchEvent(new KeyboardEvent('keyup', init));
+}
+
+function readCodeText(node: Element): string {
+  const raw = node.textContent ?? '';
+  if (!raw.includes('\n') && node instanceof HTMLElement && typeof node.innerText === 'string') {
+    const inner = node.innerText;
+    if (inner.includes('\n')) {
+      return inner;
+    }
+  }
+  return raw;
 }
 
 export function extractAssistantContent(messageEl: Element): {
@@ -267,7 +321,7 @@ export function extractAssistantContent(messageEl: Element): {
   const preNodes = messageEl.querySelectorAll('pre');
   for (const pre of Array.from(preNodes)) {
     const code = pre.querySelector('code');
-    const raw = (code ?? pre).textContent ?? '';
+    const raw = readCodeText(code ?? pre);
     if (raw.length > 0) {
       codeBlocks.push(raw);
     }
@@ -276,14 +330,18 @@ export function extractAssistantContent(messageEl: Element): {
   if (codeBlocks.length === 0) {
     const standaloneCodes = messageEl.querySelectorAll('code');
     for (const code of Array.from(standaloneCodes)) {
-      const raw = code.textContent ?? '';
+      const raw = readCodeText(code);
       if (raw.length > 0 && (raw.includes('\n') || code.classList.contains('block'))) {
         codeBlocks.push(raw);
       }
     }
   }
 
-  const text = messageEl.textContent ?? '';
+  const innerText =
+    messageEl instanceof HTMLElement && typeof messageEl.innerText === 'string'
+      ? messageEl.innerText
+      : '';
+  const text = innerText || messageEl.textContent || '';
   return { text, codeBlocks };
 }
 

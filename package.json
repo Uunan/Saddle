@@ -14,7 +14,8 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run build:test && npm run e2e",
-    "package": "node scripts/package.mjs"
+    "package": "node scripts/package.mjs",
+    "bridge": "node scripts/saddle-bridge.mjs"
   },
   "dependencies": {
     "preact": "^10.25.4"

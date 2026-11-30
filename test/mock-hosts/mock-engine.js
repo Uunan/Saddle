@@ -1,7 +1,8 @@
 (function () {
   function extractNonce(prompt) {
     const m =
-      prompt.match(/nonce(?:\s+for\s+this\s+reply)?\s*[:=]\s*`?([0-9a-f]{6})`?/i) ||
+      prompt.match(/Live Nonce for THIS reply ONLY:\s*`?([0-9a-f]{6})`?/i) ||
+      prompt.match(/Nonce(?:\s+for\s+this\s+reply)?\s*[:=]\s*`?([0-9a-f]{6})`?/i) ||
       prompt.match(/@@([0-9a-f]{6})\b/i);
     return m ? m[1] : 'a1b2c3';
   }
@@ -25,6 +26,97 @@
 
     if (scenario === 'rate-limit') {
       return { blocker: 'rate_limit' };
+    }
+
+    if (scenario === 'dummy-nonce-echo') {
+      return {
+        prose: 'Selam! Ornek blok:',
+        code: [
+          '@@000000 say',
+          'Ornek',
+          '@@000000 write path=bad.txt',
+          'should never be written',
+          '@@000000 end',
+        ].join('\n'),
+      };
+    }
+
+    if (scenario === 'harness-inspect') {
+      if (turnIndex === 1) {
+        return {
+          prose: 'Searching workspace.',
+          code: [
+            `@@${nonce} say`,
+            'Scanning src and package.json.',
+            `@@${nonce} glob pattern=src/**/*.js`,
+            `@@${nonce} grep pattern=MAGIC_TOKEN path=src`,
+            `@@${nonce} read path=package.json`,
+            `@@${nonce} end`,
+          ].join('\n'),
+        };
+      }
+      const verified =
+        prompt.includes('src/app.js') &&
+        prompt.includes('MAGIC_TOKEN') &&
+        prompt.includes('"harness-demo"');
+      return {
+        prose: 'Completed inspection and build.',
+        code: [
+          `@@${nonce} say`,
+          verified ? 'Verified files and wrote lib/final.js.' : 'Missing inspection results.',
+          `@@${nonce} mkdir path=lib`,
+          `@@${nonce} write path=src/out.js`,
+          verified ? 'export const ok = 1;\n' : 'export const ok = 0;\n',
+          `@@${nonce} check path=src`,
+          `@@${nonce} move from=src/out.js to=lib/final.js`,
+          `@@${nonce} done`,
+          `@@${nonce} end`,
+        ].join('\n'),
+      };
+    }
+
+    if (scenario === 'preview-runtime-error') {
+      if (prompt.includes('PREVIEW_BOOM_99')) {
+        return {
+          prose: 'Fixing app.js runtime error.',
+          code: [
+            `@@${nonce} say`,
+            'Fixed app.js error.',
+            `@@${nonce} write path=app.js`,
+            'document.body.setAttribute("data-fixed", "1");\n',
+            `@@${nonce} done`,
+            `@@${nonce} end`,
+          ].join('\n'),
+        };
+      }
+      return {
+        prose: 'Created broken preview.',
+        code: [
+          `@@${nonce} say`,
+          'Created app with preview files.',
+          `@@${nonce} write path=index.html`,
+          '<!doctype html><html><head><title>ErrDemo</title><link rel="stylesheet" href="styles.css"></head><body><h1>ErrDemo</h1><script src="app.js"></script></body></html>',
+          `@@${nonce} write path=styles.css`,
+          'body { color: #222; }',
+          `@@${nonce} write path=app.js`,
+          'throw new Error("PREVIEW_BOOM_99");\n',
+          `@@${nonce} done`,
+          `@@${nonce} end`,
+        ].join('\n'),
+      };
+    }
+
+    if (scenario === 'harness-bridge-run') {
+      return {
+        prose: 'Running bridge command.',
+        code: [
+          `@@${nonce} say`,
+          'Running node command via terminal bridge.',
+          `@@${nonce} run cmd="node -e \\"console.log('BRIDGE_E2E_OK')\\""`,
+          `@@${nonce} done`,
+          `@@${nonce} end`,
+        ].join('\n'),
+      };
     }
 
     if (scenario === 'no-protocol') {

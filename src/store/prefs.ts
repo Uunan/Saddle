@@ -12,6 +12,8 @@ export interface SaddlePrefs {
   hostToastMode: Record<string, HostToastMode>;
   maxSteps: number;
   timeoutMs: number;
+  bridgeUrl: string;
+  bridgeToken: string;
 }
 
 const PREFS_KEY = 'saddle:prefs';
@@ -24,6 +26,8 @@ export const DEFAULT_PREFS: SaddlePrefs = {
   hostToastMode: {},
   maxSteps: 12,
   timeoutMs: 600_000,
+  bridgeUrl: 'http://127.0.0.1:4319',
+  bridgeToken: '',
 };
 
 export function migratePrefs(raw: unknown): SaddlePrefs {
@@ -45,6 +49,12 @@ export function migratePrefs(raw: unknown): SaddlePrefs {
       ? Math.floor(obj.timeoutMs)
       : DEFAULT_PREFS.timeoutMs;
 
+  const bridgeUrl =
+    typeof obj.bridgeUrl === 'string' && obj.bridgeUrl.trim().length > 0
+      ? obj.bridgeUrl.trim()
+      : DEFAULT_PREFS.bridgeUrl;
+  const bridgeToken = typeof obj.bridgeToken === 'string' ? obj.bridgeToken.trim() : '';
+
   const hostToastMode: Record<string, HostToastMode> = {};
   if (typeof obj.hostToastMode === 'object' && obj.hostToastMode !== null) {
     for (const [k, v] of Object.entries(obj.hostToastMode as Record<string, unknown>)) {
@@ -62,6 +72,8 @@ export function migratePrefs(raw: unknown): SaddlePrefs {
     hostToastMode,
     maxSteps,
     timeoutMs,
+    bridgeUrl,
+    bridgeToken,
   };
 }
 

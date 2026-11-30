@@ -67,6 +67,38 @@ test('ChatGPT adapter diagnostics selfCheck, test ping, and all CSS selectors ar
     await expect(pingReport).toBeVisible();
     await expect(pingReport).toContainText('Test Ping: PASS');
     await expect(pingReport).toContainText('Reply preview: pong');
+
+    // Run a second consecutive ping while a stale hidden duplicate DOM subtree exists earlier in DOM
+    await page.evaluate(() => {
+      const hidden = document.createElement('div');
+      hidden.style.display = 'none';
+
+      const turn = document.createElement('div');
+      turn.className = 'group flex flex-col';
+      const md = document.createElement('div');
+      md.className = 'MarkdownRoot-rZKhxa';
+      md.textContent = 'stale cached reply';
+      const controls = document.createElement('div');
+      controls.className = 'turn-action-controls';
+      const voiceBtn = document.createElement('button');
+      voiceBtn.setAttribute('aria-label', 'Sesli oku');
+      controls.appendChild(voiceBtn);
+      turn.append(md, controls);
+
+      const pm = document.createElement('div');
+      pm.className = 'ProseMirror';
+      pm.setAttribute('contenteditable', 'true');
+      const sendBtn = document.createElement('button');
+      sendBtn.type = 'submit';
+      sendBtn.setAttribute('aria-label', 'Gönder');
+
+      hidden.append(turn, pm, sendBtn);
+      document.body.prepend(hidden);
+    });
+
+    await overlay.getByRole('button', { name: 'Test pingi gönder' }).click();
+    await expect(pingReport).toContainText('Test Ping: PASS');
+    await expect(pingReport).toContainText('Reply preview: pong');
   } finally {
     await context.close();
     await server.close();

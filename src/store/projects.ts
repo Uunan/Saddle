@@ -10,7 +10,9 @@ export interface SessionActionCard {
   sizeBytes?: number;
   ok: boolean;
   reason?: string;
+  detail?: string;
   diff?: ActionPreview['diff'];
+  diffStats?: { added: number; removed: number };
 }
 
 export interface ChatMessage {
@@ -18,6 +20,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant' | 'system';
   text: string;
   timestamp: string;
+  durationSec?: number;
   actions?: SessionActionCard[];
   blocker?: 'login' | 'rate_limit' | 'captcha' | 'error';
   protocolError?: boolean;

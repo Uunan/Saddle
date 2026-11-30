@@ -1,3 +1,4 @@
+import saddleEmblemUrl from '../assets/saddle-emblem.png';
 import type { Messages } from '../ui/i18n';
 
 const TOAST_HOST_ID = 'saddle-toast-host';
@@ -21,10 +22,10 @@ const TOAST_CSS = `
 }
 .toast {
   width: 310px;
-  background: #141820;
-  color: #e6edf3;
-  border: 1px solid #2b3240;
-  border-radius: 10px;
+  background: #17181c;
+  color: #eceef2;
+  border: 1px solid #2a2d35;
+  border-radius: 11px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   padding: 12px 14px;
   display: flex;
@@ -38,17 +39,11 @@ const TOAST_CSS = `
   font-size: 13px;
   font-weight: 600;
 }
-.mark {
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
-  background: #4f8cff;
-  color: #0b0e14;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  font-weight: 700;
+.mark-img {
+  width: 22px;
+  height: 19px;
+  object-fit: contain;
+  display: block;
   flex-shrink: 0;
 }
 .actions {
@@ -60,28 +55,28 @@ button {
   font-family: inherit;
   font-size: 12px;
   line-height: 1.2;
-  border-radius: 6px;
+  border-radius: 7px;
   padding: 6px 10px;
   cursor: pointer;
-  border: 1px solid #2d3544;
-  background: #1d2330;
-  color: #d0d7e2;
+  border: 1px solid #2a2d35;
+  background: #1e2025;
+  color: #d0d4dc;
 }
 button:hover {
-  background: #273042;
+  background: #252830;
 }
 button:focus-visible {
-  outline: 2px solid #4f8cff;
+  outline: 2px solid #2589ff;
   outline-offset: 1px;
 }
 button.primary {
-  background: #4f8cff;
-  border-color: #4f8cff;
-  color: #09101d;
+  background: #2589ff;
+  border-color: #2589ff;
+  color: #ffffff;
   font-weight: 600;
 }
 button.primary:hover {
-  background: #6aa0ff;
+  background: #3b96ff;
 }
 `;
 
@@ -104,9 +99,10 @@ export function showActivationToast(messages: Messages, callbacks: ToastCallback
 
   const header = document.createElement('div');
   header.className = 'header';
-  const mark = document.createElement('span');
-  mark.className = 'mark';
-  mark.textContent = 'S';
+  const mark = document.createElement('img');
+  mark.className = 'mark-img';
+  mark.src = saddleEmblemUrl;
+  mark.alt = '';
   const title = document.createElement('span');
   title.textContent = messages.toastQuestion;
   header.append(mark, title);

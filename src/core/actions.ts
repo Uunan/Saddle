@@ -1,12 +1,19 @@
 import { MAX_ACTIONS_PER_REPLY, sanitizeListPath, sanitizeRelativePath } from '../fs/path-sandbox';
 import type { ProjectFS } from '../fs/project-fs';
+import { runStaticChecks } from './checker';
 import type {
   ActionResult,
+  CheckResultPayload,
   EditPair,
+  GlobResultPayload,
+  GrepResultPayload,
   ListResultPayload,
   ReadResultPayload,
+  RunResultPayload,
   SaddleAction,
+  TodoItem,
 } from './protocol';
+import { globFiles, grepFiles, sliceFileLines } from './search';
 
 export interface DiffLine {
   kind: 'context' | 'add' | 'remove';
@@ -39,8 +46,27 @@ export interface BatchApplyOutput {
   results: ActionResult[];
   readResults: ReadResultPayload[];
   listResults: ListResultPayload[];
+  globResults: GlobResultPayload[];
+  grepResults: GrepResultPayload[];
+  checkResults: CheckResultPayload[];
+  runResults: RunResultPayload[];
+  todoItems?: TodoItem[];
   historyBatch: HistoryBatch | null;
   filesChanged: boolean;
+}
+
+export interface ApplyActionOptions {
+  runCommand?: (cmd: string) => Promise<RunResultPayload>;
+}
+
+export function diffStats(diff: DiffLine[]): { added: number; removed: number } {
+  let added = 0;
+  let removed = 0;
+  for (const line of diff) {
+    if (line.kind === 'add') added += 1;
+    else if (line.kind === 'remove') removed += 1;
+  }
+  return { added, removed };
 }
 
 function countOccurrences(haystack: string, needle: string): number {
@@ -82,7 +108,11 @@ function findClosestSnippet(haystack: string, needle: string): string {
   return `line ${bestIdx + 1}: "${(hayLines[bestIdx] ?? '').slice(0, 80)}"`;
 }
 
-export function applyEditsToText(original: string, edits: EditPair[]): string {
+export function applyEditsToText(
+  original: string,
+  edits: EditPair[],
+  replaceAll = false,
+): string {
   const usesCrlf = original.includes('\r\n');
   let working = original.replace(/\r\n/g, '\n');
 
@@ -100,11 +130,13 @@ export function applyEditsToText(original: string, edits: EditPair[]): string {
       const hint = findClosestSnippet(working, find);
       throw new Error(`Edit #${i + 1}: 'find' block matched 0 times (closest at ${hint}).`);
     }
-    if (matches > 1) {
-      throw new Error(`Edit #${i + 1}: 'find' block matched ${matches} times; must match once.`);
+    if (!replaceAll && matches > 1) {
+      throw new Error(
+        `Edit #${i + 1}: 'find' block matched ${matches} times; must match once (or pass replaceAll=true).`,
+      );
     }
 
-    working = working.replace(find, () => replace);
+    working = replaceAll ? working.split(find).join(replace) : working.replace(find, () => replace);
   }
 
   return usesCrlf ? working.replace(/\n/g, '\r\n') : working;
@@ -213,7 +245,7 @@ export async function previewActionBatch(
       try {
         const clean = sanitizeRelativePath(action.path);
         const oldContent = await fs.readText(clean);
-        const newContent = applyEditsToText(oldContent, action.edits);
+        const newContent = applyEditsToText(oldContent, action.edits, Boolean(action.replaceAll));
         previews.push({
           index: idx,
           action,
@@ -262,10 +294,46 @@ export async function previewActionBatch(
       continue;
     }
 
+    if (action.type === 'move') {
+      try {
+        const cleanFrom = sanitizeRelativePath(action.from);
+        const cleanTo = sanitizeRelativePath(action.to);
+        await fs.readText(cleanFrom);
+        previews.push({
+          index: idx,
+          action,
+          path: `${cleanFrom} -> ${cleanTo}`,
+          oldContent: null,
+          newContent: null,
+          diff: [],
+        });
+      } catch (err) {
+        previews.push({
+          index: idx,
+          action,
+          path: `${action.from} -> ${action.to}`,
+          oldContent: null,
+          newContent: null,
+          diff: [],
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+      continue;
+    }
+
+    const displayPath =
+      action.type === 'run'
+        ? action.cmd
+        : action.type === 'glob' || action.type === 'grep'
+          ? action.pattern
+          : action.type === 'todowrite'
+            ? `${action.items.length} items`
+            : action.path;
+
     previews.push({
       index: idx,
       action,
-      path: action.path,
+      path: displayPath,
       oldContent: null,
       newContent: null,
       diff: [],
@@ -280,6 +348,7 @@ export async function applyActionBatch(
   actions: SaddleAction[],
   turn: number,
   approvedIndices?: Set<number>,
+  options?: ApplyActionOptions,
 ): Promise<BatchApplyOutput> {
   if (actions.length > MAX_ACTIONS_PER_REPLY) {
     return {
@@ -292,6 +361,10 @@ export async function applyActionBatch(
       ],
       readResults: [],
       listResults: [],
+      globResults: [],
+      grepResults: [],
+      checkResults: [],
+      runResults: [],
       historyBatch: null,
       filesChanged: false,
     };
@@ -303,6 +376,11 @@ export async function applyActionBatch(
   const results: ActionResult[] = [];
   const readResults: ReadResultPayload[] = [];
   const listResults: ListResultPayload[] = [];
+  const globResults: GlobResultPayload[] = [];
+  const grepResults: GrepResultPayload[] = [];
+  const checkResults: CheckResultPayload[] = [];
+  const runResults: RunResultPayload[] = [];
+  let todoItems: TodoItem[] | undefined;
   let filesChanged = false;
 
   const backupOldFile = async (cleanPath: string, kind: 'overwritten' | 'deleted'): Promise<void> => {
@@ -317,14 +395,17 @@ export async function applyActionBatch(
       continue;
     }
 
-    if (
-      approvedIndices &&
-      (action.type === 'write' || action.type === 'edit' || action.type === 'delete') &&
-      !approvedIndices.has(idx)
-    ) {
+    const requiresApproval =
+      action.type === 'write' ||
+      action.type === 'edit' ||
+      action.type === 'delete' ||
+      action.type === 'move' ||
+      action.type === 'run';
+
+    if (approvedIndices && requiresApproval && !approvedIndices.has(idx)) {
       results.push({
         verb: action.type,
-        path: action.path,
+        path: action.type === 'run' ? action.cmd : action.type === 'move' ? `${action.from} -> ${action.to}` : action.path,
         ok: false,
         reason: 'Rejected by user',
       });
@@ -358,7 +439,7 @@ export async function applyActionBatch(
       try {
         const clean = sanitizeRelativePath(action.path);
         const original = await fs.readText(clean);
-        const updated = applyEditsToText(original, action.edits);
+        const updated = applyEditsToText(original, action.edits, Boolean(action.replaceAll));
         await fs.writeInternal(`history/${batchId}/${clean}`, original);
         historyEntries.push({ path: clean, kind: 'overwritten' });
         await fs.writeText(clean, updated);
@@ -393,12 +474,71 @@ export async function applyActionBatch(
       continue;
     }
 
+    if (action.type === 'move') {
+      try {
+        const cleanFrom = sanitizeRelativePath(action.from);
+        const cleanTo = sanitizeRelativePath(action.to);
+        if (cleanFrom !== cleanTo) {
+          const content = await fs.readText(cleanFrom);
+          const destExists = await fs.exists(cleanTo);
+          if (destExists) {
+            await backupOldFile(cleanTo, 'overwritten');
+          } else {
+            historyEntries.push({ path: cleanTo, kind: 'created' });
+          }
+          await backupOldFile(cleanFrom, 'deleted');
+          await fs.writeText(cleanTo, content);
+          await fs.delete(cleanFrom);
+          filesChanged = true;
+        }
+        results.push({ verb: 'move', path: `${cleanFrom} -> ${cleanTo}`, ok: true });
+      } catch (err) {
+        results.push({
+          verb: 'move',
+          path: `${action.from} -> ${action.to}`,
+          ok: false,
+          reason: err instanceof Error ? err.message : String(err),
+        });
+      }
+      continue;
+    }
+
+    if (action.type === 'mkdir') {
+      try {
+        const clean = sanitizeRelativePath(action.path);
+        await fs.mkdirp(clean);
+        filesChanged = true;
+        results.push({ verb: 'mkdir', path: clean, ok: true });
+      } catch (err) {
+        results.push({
+          verb: 'mkdir',
+          path: action.path,
+          ok: false,
+          reason: err instanceof Error ? err.message : String(err),
+        });
+      }
+      continue;
+    }
+
     if (action.type === 'read') {
       try {
         const clean = sanitizeRelativePath(action.path);
-        const content = await fs.readText(clean);
-        readResults.push({ path: clean, content });
-        results.push({ verb: 'read', path: clean, ok: true });
+        const rawContent = await fs.readText(clean);
+        const sliced = sliceFileLines(rawContent, action.start, action.end);
+        readResults.push({
+          path: clean,
+          content: sliced.content,
+          startLine: sliced.startLine,
+          endLine: sliced.endLine,
+          totalLines: sliced.totalLines,
+          truncated: sliced.truncated,
+        });
+        results.push({
+          verb: 'read',
+          path: clean,
+          ok: true,
+          reason: sliced.startLine ? `L${sliced.startLine}-${sliced.endLine}` : `${sliced.totalLines}L`,
+        });
       } catch (err) {
         results.push({
           verb: 'read',
@@ -418,11 +558,121 @@ export async function applyActionBatch(
           path: clean,
           entries: entries.map((e) => (e.kind === 'directory' ? `${e.path}/` : e.path)),
         });
-        results.push({ verb: 'list', path: clean, ok: true });
+        results.push({ verb: 'list', path: clean, ok: true, reason: `${entries.length} entries` });
       } catch (err) {
         results.push({
           verb: 'list',
           path: action.path,
+          ok: false,
+          reason: err instanceof Error ? err.message : String(err),
+        });
+      }
+      continue;
+    }
+
+    if (action.type === 'glob') {
+      try {
+        const out = await globFiles(fs, action.pattern);
+        globResults.push(out);
+        results.push({
+          verb: 'glob',
+          path: out.pattern,
+          ok: true,
+          reason: `${out.matches.length} files`,
+        });
+      } catch (err) {
+        results.push({
+          verb: 'glob',
+          path: action.pattern,
+          ok: false,
+          reason: err instanceof Error ? err.message : String(err),
+        });
+      }
+      continue;
+    }
+
+    if (action.type === 'grep') {
+      try {
+        const out = await grepFiles(fs, {
+          pattern: action.pattern,
+          path: action.path,
+          caseInsensitive: action.caseInsensitive,
+        });
+        grepResults.push(out);
+        results.push({
+          verb: 'grep',
+          path: action.pattern,
+          ok: true,
+          reason: `${out.matches.length} matches`,
+        });
+      } catch (err) {
+        results.push({
+          verb: 'grep',
+          path: action.pattern,
+          ok: false,
+          reason: err instanceof Error ? err.message : String(err),
+        });
+      }
+      continue;
+    }
+
+    if (action.type === 'check') {
+      try {
+        const out = await runStaticChecks(fs, action.path ?? '.');
+        checkResults.push(out);
+        results.push({
+          verb: 'check',
+          path: out.path,
+          ok: out.issues.length === 0,
+          reason: out.issues.length === 0 ? 'clean' : `${out.issues.length} issue(s)`,
+        });
+      } catch (err) {
+        results.push({
+          verb: 'check',
+          path: action.path ?? '.',
+          ok: false,
+          reason: err instanceof Error ? err.message : String(err),
+        });
+      }
+      continue;
+    }
+
+    if (action.type === 'todowrite') {
+      todoItems = action.items;
+      results.push({
+        verb: 'todowrite',
+        ok: true,
+        reason: `${action.items.length} items`,
+      });
+      continue;
+    }
+
+    if (action.type === 'run') {
+      if (!options?.runCommand) {
+        results.push({
+          verb: 'run',
+          path: action.cmd,
+          ok: false,
+          reason: 'Terminal bridge is not connected.',
+        });
+        continue;
+      }
+      try {
+        const runRes = await options.runCommand(action.cmd);
+        runResults.push(runRes);
+        const ok = runRes.exitCode === 0 && !runRes.timedOut;
+        results.push({
+          verb: 'run',
+          path: action.cmd,
+          ok,
+          reason: runRes.timedOut
+            ? 'timed out'
+            : `exit ${runRes.exitCode ?? 'null'} (${runRes.durationMs}ms)`,
+        });
+      } catch (err) {
+        results.push({
+          verb: 'run',
+          path: action.cmd,
           ok: false,
           reason: err instanceof Error ? err.message : String(err),
         });
@@ -445,6 +695,11 @@ export async function applyActionBatch(
     results,
     readResults,
     listResults,
+    globResults,
+    grepResults,
+    checkResults,
+    runResults,
+    todoItems,
     historyBatch,
     filesChanged,
   };

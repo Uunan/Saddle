@@ -1,4 +1,5 @@
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -194,6 +195,151 @@ test.describe('ChatGPT mock agent-loop scenarios', () => {
     await expect.poll(() => readOpfsFile(page, 'fixed.txt')).toBe('fixed content');
   });
 
+  test('dummy nonce 000000 example echo is rejected safely', async () => {
+    await page.goto(`${server.url}/chatgpt/?scenario=dummy-nonce-echo`);
+    await seedOpfsFiles(page, {});
+    const overlay = page.locator('#saddle-overlay-host');
+    const composer = overlay.locator('textarea.composer-textarea');
+    await expect(composer).toBeEnabled();
+    await overlay.getByRole('button', { name: 'Otomatik', exact: true }).click();
+    await overlay.getByTitle('Yeni oturum').click();
+
+    await composer.fill('selam');
+    await overlay.getByRole('button', { name: 'Gönder' }).click();
+    await expect(overlay.getByText('Model protokole uymadı')).toBeVisible();
+    expect(await readOpfsFile(page, 'bad.txt')).toBeNull();
+  });
+
+  test('harness glob, grep, check, mkdir, move, file filter, and tool drawers', async () => {
+    await page.goto(`${server.url}/chatgpt/?scenario=harness-inspect`);
+    await seedOpfsFiles(page, {
+      'package.json': JSON.stringify({ name: 'harness-demo', scripts: { test: 'echo ok' } }),
+      'src/app.js': 'export const MAGIC_TOKEN = 42;\n',
+    });
+    const overlay = page.locator('#saddle-overlay-host');
+    const composer = overlay.locator('textarea.composer-textarea');
+    await expect(composer).toBeEnabled();
+    await overlay.getByRole('button', { name: 'Otomatik', exact: true }).click();
+    await overlay.getByTitle('Yeni oturum').click();
+
+    await composer.fill('inspect src and emit lib/final.js');
+    await overlay.getByRole('button', { name: 'Gönder' }).click();
+    await expect.poll(() => readOpfsFile(page, 'lib/final.js')).toBe('export const ok = 1;\n');
+    expect(await readOpfsFile(page, 'src/out.js')).toBeNull();
+
+    // Verify tool output drawer opens on grep/glob/check cards
+    const grepCard = overlay.locator('.action-card-head', { hasText: 'grep' }).first();
+    await expect(grepCard).toBeVisible();
+    await grepCard.click();
+    await expect(overlay.locator('.detail-output').first()).toContainText('MAGIC_TOKEN');
+
+    // Verify right panel file filter
+    await overlay.getByRole('tab', { name: 'Dosyalar' }).click();
+    await overlay.getByRole('button', { name: 'Yenile' }).click();
+    const filterInput = overlay.getByPlaceholder('Dosya ara…');
+    await filterInput.fill('final');
+    await expect(overlay.locator('.tree-row', { hasText: 'lib/final.js' })).toBeVisible();
+    await expect(overlay.locator('.tree-row', { hasText: 'package.json' })).toHaveCount(0);
+    await filterInput.fill('');
+  });
+
+  test('multi-file preview captures runtime errors and sends fix prompt to agent', async () => {
+    await page.goto(`${server.url}/chatgpt/?scenario=preview-runtime-error`);
+    await seedOpfsFiles(page, {});
+    const overlay = page.locator('#saddle-overlay-host');
+    const composer = overlay.locator('textarea.composer-textarea');
+    await expect(composer).toBeEnabled();
+    await overlay.getByRole('button', { name: 'Otomatik', exact: true }).click();
+    await overlay.getByTitle('Yeni oturum').click();
+
+    await composer.fill('build web app');
+    await overlay.getByRole('button', { name: 'Gönder' }).click();
+    await expect.poll(() => readOpfsFile(page, 'app.js')).toContain('PREVIEW_BOOM_99');
+
+    await overlay.getByRole('tab', { name: 'Önizleme' }).click();
+    await expect(overlay.locator('iframe.preview-frame')).toBeVisible();
+    const errorBox = overlay.locator('.preview-errors-box');
+    await expect(errorBox).toBeVisible();
+    await expect(errorBox).toContainText('PREVIEW_BOOM_99');
+
+    await overlay.getByRole('button', { name: 'Hatayı ajana gönder' }).click();
+    await expect.poll(() => readOpfsFile(page, 'app.js')).toContain('data-fixed');
+  });
+
+  test('terminal bridge settings, MV3 background relay, Sor approval, and session allowance', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'saddle-e2e-bridge-'));
+    const token = 'e2e-bridge-secret';
+    const bridgeChild = spawn(
+      process.execPath,
+      [
+        path.resolve(process.cwd(), 'scripts/saddle-bridge.mjs'),
+        '--dir',
+        tmpDir,
+        '--port',
+        '0',
+        '--token',
+        token,
+      ],
+      { stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+
+    try {
+      const bridgeUrl = await new Promise<string>((resolve, reject) => {
+        let out = '';
+        const timeout = setTimeout(() => reject(new Error(`Bridge startup timed out: ${out}`)), 5000);
+        bridgeChild.stdout.on('data', (chunk: Buffer) => {
+          out += chunk.toString('utf8');
+          const match = out.match(/URL:\s+(http:\/\/127\.0\.0\.1:\d+)/);
+          if (match) {
+            clearTimeout(timeout);
+            resolve(match[1]!);
+          }
+        });
+      });
+
+      await page.goto(`${server.url}/chatgpt/?scenario=harness-bridge-run`);
+      await seedOpfsFiles(page, {});
+      const overlay = page.locator('#saddle-overlay-host');
+      const composer = overlay.locator('textarea.composer-textarea');
+      await expect(composer).toBeEnabled();
+
+      // Configure bridge in Settings and verify health via real Chrome MV3 background worker
+      await overlay.getByTitle('Ayarlar').click();
+      await overlay.locator('#saddle-bridge-url').fill(bridgeUrl);
+      await overlay.locator('#saddle-bridge-token').fill(token);
+      await overlay.getByRole('button', { name: 'Bağlantıyı test et' }).click();
+      await expect(overlay.locator('.modal').getByText(/Bağlı/)).toBeVisible();
+      await overlay.locator('.modal').getByRole('button', { name: 'Kapat' }).click();
+      await expect(overlay.locator('.topbar').getByText(/Terminal: Bağlı/)).toBeVisible();
+
+      // Sor mode: approve + remember command for this session
+      await overlay.getByRole('button', { name: 'Sor', exact: true }).click();
+      await overlay.getByTitle('Yeni oturum').click();
+      await composer.fill('run node check 1');
+      await overlay.getByRole('button', { name: 'Gönder' }).click();
+
+      const approvalBox = overlay.locator('.approval-box');
+      await expect(approvalBox).toBeVisible();
+      await approvalBox.getByLabel('Bu komuta oturumda izin ver').check();
+      await approvalBox.getByRole('button', { name: 'Tümünü uygula' }).click();
+
+      const runCard = overlay.locator('.action-card-head', { hasText: 'run' }).last();
+      await expect(runCard).toBeVisible();
+      await expect(runCard).toContainText('✓');
+      await runCard.click();
+      await expect(overlay.locator('.detail-output').last()).toContainText('BRIDGE_E2E_OK');
+
+      // Second run with the same command should auto-approve without showing .approval-box
+      await composer.fill('run node check 2');
+      await overlay.getByRole('button', { name: 'Gönder' }).click();
+      await expect(overlay.locator('.action-card-head', { hasText: 'run' })).toHaveCount(2);
+      await expect(approvalBox).toHaveCount(0);
+    } finally {
+      bridgeChild.kill('SIGTERM');
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   test('rate-limit blocker banner, stop mid-generation, and clean close', async () => {
     await page.goto(`${server.url}/chatgpt/?scenario=rate-limit`);
     const overlay = page.locator('#saddle-overlay-host');
@@ -215,6 +361,11 @@ test.describe('ChatGPT mock agent-loop scenarios', () => {
     await overlay.getByRole('button', { name: 'Gönder' }).click();
     const stopBtn = overlay.getByRole('button', { name: 'Durdur' });
     await expect(stopBtn).toBeVisible();
+    await expect(overlay.locator('.saddle-spinner').first()).toBeVisible();
+    const workingCard = overlay.locator('.live-working-card');
+    await expect(workingCard).toBeVisible();
+    await expect(workingCard).toContainText('karakter');
+    await expect(workingCard).not.toContainText(/\bchars\b/i);
     await stopBtn.click();
     await expect(overlay.getByRole('button', { name: 'Gönder' })).toBeVisible();
 
